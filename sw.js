@@ -1,5 +1,5 @@
 /* iBeer service worker — cache versionado.
-   BUMP a versao (ibeer-v6, v3...) a CADA publicacao, senao o icone
+   BUMP a versao (ibeer-v7, v3...) a CADA publicacao, senao o icone
    da tela inicial pode continuar mostrando a versao velha.
    Se mesmo assim ficar velho: apagar o icone da tela inicial e
    adicionar de novo pelo Safari (Compartilhar > Adicionar a Tela
@@ -8,7 +8,7 @@
    - Assets: cache-first + atualiza em segundo plano; espuma so
      entra no cache quando a bebida e usada (sob demanda).
    - MP3: bypass total, audio nunca passa pelo worker. */
-var CACHE = "ibeer-v6";
+var CACHE = "ibeer-v7";
 self.addEventListener("install", function (e) { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
