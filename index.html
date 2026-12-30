@@ -4,15 +4,15 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
-<meta name="theme-color" content="#000000" />
+<meta name="theme-color" content="#160702" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<!-- Fullscreen tela inicial (receita Pintows69): status bar preta,
+<!-- Fullscreen tela inicial (receita Pintows69): status bar translucida sobre a madeira (sem barra preta no topo),
      sem faixa, portrait standalone. viewport-fit=cover + safe areas
      ja estao no CSS. Um unico apple-touch-icon 180 com nome novo (v1)
      pra o iOS nao reaproveitar icone velho em cache; se ficar velho,
      apagar o icone da tela inicial e adicionar de novo pelo Safari. -->
-<meta name="apple-mobile-web-app-status-bar-style" content="black" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="iBeer" />
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icon180-v1.png" />
@@ -20,7 +20,7 @@
 <title>iBeer</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; }
+  html, body { margin: 0; padding: 0; height: 100%; background: #160702; overflow: hidden; }
   body {
     font-family: Helvetica, "Helvetica Neue", Arial, sans-serif;
     -webkit-user-select: none; user-select: none;
@@ -33,7 +33,7 @@
      A altura de design (H no JS) acompanha a tela real: numa tela mais
      baixa entra menos madeira, nunca arte encolhida com faixa dos lados. */
   #stage {
-    position: relative; margin: 0 auto; height: 100dvh; background: #000; overflow: hidden;
+    position: relative; margin: 0 auto; height: 100dvh; background: #160702; overflow: hidden;
     width: min(100vw, calc(100dvh * 320 / 480), 560px);
   }
   #content { position: absolute; left: 50%; top: 50%; width: 320px; height: 693px; transform-origin: center center; }
