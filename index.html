@@ -33,10 +33,12 @@
      A altura de design (H no JS) acompanha a tela real: numa tela mais
      baixa entra menos madeira, nunca arte encolhida com faixa dos lados. */
   #stage {
-    position: relative; margin: 0 auto; height: calc(100dvh + env(safe-area-inset-top, 0px)); height: calc(100lvh + env(safe-area-inset-top, 0px)); background: #160702; overflow: hidden;
+    position: relative; margin: 0 auto; height: 100dvh; background: #160702; overflow: hidden;
     width: min(100vw, calc(100dvh * 320 / 480), 560px);
   }
-  #content { position: absolute; left: 50%; bottom: env(safe-area-inset-top, 0px); width: 320px; height: 693px; transform-origin: bottom center; }
+  html.full-glass, html.full-glass body { height: var(--app-h, 100dvh); min-height: var(--app-h, 100dvh); }
+  html.full-glass #stage { height: var(--app-h, 100dvh); min-height: var(--app-h, 100dvh); width: min(var(--app-w, 100vw), 560px); }
+  #content { position: absolute; left: 50%; bottom: 0; width: 320px; height: 693px; transform-origin: bottom center; }
   .screen { position: absolute; inset: 0; display: none; background: #160702; overflow: hidden; }
   /* bloco da arte original 320x480 centrado; areas de toque vivem nele,
      nas coordenadas originais, e acompanham a arte em qualquer altura */
@@ -389,7 +391,21 @@
   var ctx = canvas.getContext("2d");
   var W = 320, H = 693; /* H = altura de design, acompanha a tela real */
   var baseScale = 1;
+  function sizeGlass() {
+    var standalone = navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    var embedded = false;
+    try { embedded = window.self !== window.top; } catch (e) { embedded = true; }
+    var sw = Math.min(window.screen.width || 0, window.screen.height || 0);
+    var sh = Math.max(window.screen.width || 0, window.screen.height || 0);
+    if (standalone && !embedded && sw > 0 && sw <= 520 && sh > sw) {
+      document.documentElement.style.setProperty("--app-w", sw + "px");
+      document.documentElement.style.setProperty("--app-h", sh + "px");
+      document.documentElement.classList.add("full-glass");
+    }
+  }
   function layout() {
+    sizeGlass();
     var r = stage.getBoundingClientRect();
     if (!r.width || !r.height) return;
     /* largura toda, escala uniforme: H cresce/encolhe com a tela e so a
