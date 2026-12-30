@@ -1,0 +1,1860 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#000000" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<!-- Fullscreen tela inicial (receita Pintows69): status bar preta,
+     sem faixa, portrait standalone. viewport-fit=cover + safe areas
+     ja estao no CSS. Um unico apple-touch-icon 180 com nome novo (v1)
+     pra o iOS nao reaproveitar icone velho em cache; se ficar velho,
+     apagar o icone da tela inicial e adicionar de novo pelo Safari. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black" />
+<meta name="apple-mobile-web-app-title" content="iBeer" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icon180-v1.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="assets/icon512-v1.png" />
+<title>iBeer</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; }
+  body {
+    font-family: Helvetica, "Helvetica Neue", Arial, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; touch-action: none; overscroll-behavior: none;
+  }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  /* Proporcao original 320x480, sem esticar nada: a arte ocupa a largura
+     toda, escalada uniformemente, e a altura extra da tela alta vira
+     continuacao de madeira/preto acima e abaixo do bloco original.
+     A altura de design (H no JS) acompanha a tela real: numa tela mais
+     baixa entra menos madeira, nunca arte encolhida com faixa dos lados. */
+  #stage {
+    position: relative; margin: 0 auto; height: 100dvh; background: #000; overflow: hidden;
+    width: min(100vw, calc(100dvh * 320 / 480), 560px);
+  }
+  #content { position: absolute; left: 50%; top: 50%; width: 320px; height: 693px; transform-origin: center center; }
+  .screen { position: absolute; inset: 0; display: none; background: #160702; overflow: hidden; }
+  /* bloco da arte original 320x480 centrado; areas de toque vivem nele,
+     nas coordenadas originais, e acompanham a arte em qualquer altura */
+  .art { position: absolute; left: 0; top: 50%; width: 320px; height: 480px; transform: translateY(-50%); }
+  .screen.on { display: block; }
+  .screen.enter { animation: screenIn .24s ease-out; }
+  #fluid.enter { animation: screenIn .3s ease-out; }
+  @keyframes screenIn {
+    from { opacity: .25; transform: scale(1.025); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  /* fundo 320x960: arte original 320x480 no centro, madeira/preto
+     estendidos nas bordas; centrado e cortado simetrico pela altura real */
+  .screen img.bg {
+    position: absolute; left: 0; top: 50%; width: 320px; height: 960px;
+    transform: translateY(-50%); display: block; pointer-events: none;
+  }
+  .hit {
+    position: absolute; border: none; padding: 0; margin: 0; background: transparent;
+    cursor: pointer; font-family: inherit; border-radius: 14px;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .07s ease-out, background .07s ease-out, box-shadow .07s ease-out;
+  }
+  /* Area transparente sobre a arte: o apertado precisa aparecer na arte de baixo.
+     backdrop-filter clareia o botao desenhado, a sombra interna afunda e o
+     gradiente poe o brilho de cima / sombra de baixo de um botao real. */
+  .hit.pressed, .hit:active {
+    background: radial-gradient(120% 130% at 50% 18%, rgba(255,255,255,.34) 0%, rgba(255,255,255,.08) 42%, rgba(0,0,0,.20) 100%);
+    box-shadow:
+      inset 0 4px 12px rgba(0,0,0,.58),
+      inset 0 -3px 5px rgba(255,255,255,.38),
+      inset 3px 0 8px rgba(0,0,0,.28),
+      inset -3px 0 8px rgba(0,0,0,.28),
+      0 1px 0 rgba(255,255,255,.18);
+    -webkit-backdrop-filter: brightness(1.22) contrast(1.06) saturate(1.12);
+    backdrop-filter: brightness(1.22) contrast(1.06) saturate(1.12);
+    transform: scale(.962) translateY(1.5px);
+  }
+  .hit.round { border-radius: 50%; }
+  .hit.pill { border-radius: 999px; }
+  .hit.plateHit { border-radius: 10px; }
+  /* Botao laranja do canto: gira e acende como o original de girar */
+  .hit.corner.pressed, .hit.corner:active {
+    background: radial-gradient(circle at 50% 42%, rgba(255,214,120,.55) 0%, rgba(255,140,20,.28) 46%, rgba(0,0,0,.22) 100%);
+    box-shadow:
+      inset 0 3px 10px rgba(0,0,0,.6),
+      inset 0 -2px 4px rgba(255,230,170,.55),
+      0 0 18px rgba(255,150,30,.75);
+    transform: rotate(-14deg) scale(.9);
+  }
+  /* Icones do menu: anel dourado acende e afunda */
+  .hit.iconHit.pressed, .hit.iconHit:active {
+    box-shadow:
+      inset 0 4px 12px rgba(0,0,0,.6),
+      inset 0 -3px 5px rgba(255,255,255,.35),
+      0 0 0 3px rgba(255,196,64,.95),
+      0 0 16px rgba(255,170,30,.9);
+  }
+  /* Magic Button / ficha: brilho no centro, sem escurecer a tela toda */
+  .hit.magicHit.pressed, .hit.magicHit:active,
+  .hit.coinHit.pressed, .hit.coinHit:active {
+    background: radial-gradient(46% 26% at 50% 44%, rgba(255,236,180,.5) 0%, rgba(255,190,80,.18) 52%, rgba(0,0,0,0) 78%);
+    box-shadow: none;
+    -webkit-backdrop-filter: brightness(1.16) saturate(1.1);
+    backdrop-filter: brightness(1.16) saturate(1.1);
+    transform: none;
+  }
+  .hit.coinHit.pressed, .hit.coinHit:active {
+    background: radial-gradient(34% 22% at 72% 34%, rgba(255,240,200,.55) 0%, rgba(255,200,100,.2) 52%, rgba(0,0,0,0) 78%);
+  }
+  #buttonBg, #coinScreen .coinZoom { transition: filter .09s ease-out, transform .12s ease-out; }
+  #buttonScreen.pressing #buttonBg { filter: brightness(1.28) contrast(1.05) saturate(1.12); transform: translateY(-50%) scale(.992); }
+  #coinScreen.pressing .coinZoom { filter: brightness(1.22); transform: scale(1.025); }
+  #halo { position: absolute; width: 190px; height: 95px; pointer-events: none; opacity: 0; transition: opacity .18s ease; }
+  .mark { position: absolute; border-radius: 50%; pointer-events: none; }
+  .mark.on { border: 3px solid rgba(255,196,64,.95); box-shadow: 0 0 10px rgba(255,170,30,.85), inset 0 0 8px rgba(255,170,30,.5); }
+  .mark.off { background: rgba(0,0,0,.58); }
+  #selectorScreen { background: #1a0d06; }
+  #selectorScroll {
+    position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden;
+    padding: calc(56px + max(env(safe-area-inset-top, 0px), 0px)) 12px 110px;
+    touch-action: pan-y; -webkit-overflow-scrolling: touch;
+    background: linear-gradient(rgba(12,6,2,.88), rgba(12,6,2,.88));
+  }
+  #selectorScroll h2 {
+    margin: 18px 2px 10px; color: #f3d9a4; font-size: 21px; font-weight: bold;
+    text-shadow: 0 2px 3px #000; letter-spacing: .02em;
+  }
+  #selectorScroll h2:first-child { margin-top: 0; }
+  .plateGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .plate { position: relative; border: none; padding: 0; background: transparent; cursor: pointer; border-radius: 12px; }
+  .plate img {
+    width: 100%; height: auto; display: block; pointer-events: none; border-radius: 12px;
+    transition: transform .07s ease-out, filter .07s ease-out, box-shadow .07s ease-out;
+    box-shadow: 0 3px 8px rgba(0,0,0,.55);
+  }
+  .plate.pressed img, .plate:active img {
+    transform: scale(.955) translateY(2px);
+    filter: brightness(1.22) contrast(1.05);
+    box-shadow: inset 0 4px 12px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.6), 0 0 14px rgba(255,180,60,.55);
+  }
+  .plate.sel::after {
+    content: ""; position: absolute; inset: -4px; border: 3px solid rgba(255,196,64,.95);
+    border-radius: 14px; box-shadow: 0 0 12px rgba(255,170,30,.9); pointer-events: none;
+  }
+  .voiceBtn {
+    display: block; width: 100%; margin: 0 0 8px; padding: 11px 14px; text-align: left;
+    border-radius: 10px; border: 1px solid rgba(243,217,164,.55); cursor: pointer;
+    background: linear-gradient(rgba(52,34,18,.92), rgba(28,17,9,.92));
+    color: #fff; font: bold 16px Helvetica, Arial, sans-serif; text-shadow: 0 1px 2px #000;
+    box-shadow: 0 3px 7px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.22);
+    transition: transform .07s ease-out, filter .07s ease-out, box-shadow .07s ease-out;
+  }
+  .voiceBtn.pressed, .voiceBtn:active {
+    transform: translateY(2px) scale(.988);
+    filter: brightness(1.28);
+    box-shadow: inset 0 4px 12px rgba(0,0,0,.6), inset 0 -2px 4px rgba(255,255,255,.25), 0 1px 3px rgba(0,0,0,.55);
+  }
+  .voiceBtn small { display: block; font-size: 12px; font-weight: normal; color: #e8cf9e; margin-top: 2px; }
+  .voiceBtn.sel { border-color: rgba(255,196,64,1); box-shadow: 0 0 12px rgba(255,170,30,.85); }
+  #selectorDone {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    width: 150px; height: 50px; border: none; padding: 0; background: transparent; cursor: pointer; z-index: 5;
+    transition: transform .07s ease-out, filter .07s ease-out;
+  }
+  #selectorDone img { width: 100%; height: 100%; display: block; pointer-events: none; }
+  #selectorDone.pressed, #selectorDone:active {
+    transform: translateX(-50%) translateY(3px) scale(.94);
+    filter: brightness(1.3) drop-shadow(0 1px 3px rgba(0,0,0,.7));
+  }
+  #fluid { position: absolute; inset: 0; display: none; background: #000; }
+  #fluid.on { display: block; }
+  #glass { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #infoBtn {
+    position: absolute; left: 14px; width: 40px; height: 40px; border-radius: 50%;
+    bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    border: 2px solid rgba(255,255,255,.85); background: rgba(0,0,0,.45); color: #fff;
+    font: italic bold 22px Georgia, serif; cursor: pointer; display: none; z-index: 6;
+    box-shadow: 0 3px 8px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.4);
+    transition: transform .07s ease-out, background .07s ease-out, box-shadow .07s ease-out;
+  }
+  #infoBtn.pressed, #infoBtn:active {
+    transform: translateY(2px) scale(.9);
+    background: rgba(255,190,70,.55);
+    box-shadow: inset 0 4px 10px rgba(0,0,0,.6), 0 0 14px rgba(255,180,60,.8);
+  }
+  #eggImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; pointer-events: none; z-index: 7; }
+  #coinScreen .coinZoom {
+    position: absolute; inset: 0; background-image: url(assets/vending1280.jpg);
+    /* zoom 2.1x sem distorcer: tamanho fixo em px de design, placa da
+       ficha no mesmo enquadramento em qualquer altura de tela */
+    background-size: 672px 2016px; background-position: -310px calc(50% - 849px);
+    background-repeat: no-repeat;
+  }
+  #photoBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+  #sheetWrap { position: absolute; inset: 0; z-index: 40; display: none; background: rgba(0,0,0,.45); }
+  #sheetWrap.on { display: block; }
+  #sheet {
+    position: absolute; left: 10px; right: 10px;
+    bottom: calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    border-radius: 12px; padding: 14px 14px 10px; color: #fff; text-align: center;
+    background: linear-gradient(rgba(70,76,88,.97), rgba(38,42,52,.97));
+    box-shadow: 0 10px 34px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  #sheet h2 { margin: 2px 0 8px; font-size: 18px; text-shadow: 0 -1px 1px #000; }
+  #sheet p { margin: 0 4px 14px; font-size: 14px; line-height: 1.45; text-shadow: 0 -1px 1px rgba(0,0,0,.7); }
+  #sheet button {
+    display: block; width: 100%; min-height: 46px; margin: 8px 0 0; cursor: pointer;
+    border-radius: 9px; border: 1px solid rgba(0,0,0,.7);
+    font: bold 16px Helvetica, Arial, sans-serif; color: #fff; text-shadow: 0 -1px 1px rgba(0,0,0,.6);
+    background: linear-gradient(#9aa3b2 0%, #6b7484 48%, #4c5464 52%, #5d6678 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 3px 7px rgba(0,0,0,.45);
+    transition: transform .07s ease-out, filter .07s ease-out, box-shadow .07s ease-out;
+  }
+  #sheet button.pressed, #sheet button:active {
+    transform: translateY(2px) scale(.985);
+    filter: brightness(1.22);
+    box-shadow: inset 0 4px 12px rgba(0,0,0,.55), inset 0 -2px 4px rgba(255,255,255,.3), 0 1px 3px rgba(0,0,0,.5);
+  }
+  #sheet button.primary { background: linear-gradient(#8fb8f2 0%, #4a7fd6 48%, #2a5cbd 52%, #3a6fd0 100%); }
+  #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 30; transition: opacity .45s ease; }
+  @media (prefers-reduced-motion: reduce) {
+    #fade, #halo { transition: none; }
+    .screen.enter, #fluid.enter { animation: none; }
+  }
+</style>
+</head>
+<body>
+<h1 class="sr">iBeer</h1>
+<div id="stage">
+  <div id="content">
+
+    <section class="screen" id="welcomeScreen" aria-label="Welcome to iBeer">
+      <img class="bg" src="assets/welcome1280.jpg" alt="" />
+      <div class="art">
+      <button class="hit pill" id="welcomeOk" type="button" aria-label="OK" style="left:62px;top:325px;width:166px;height:70px"></button>
+      <button class="hit round corner" id="welcomeMenu" type="button" aria-label="Menu" style="left:249px;top:414px;width:72px;height:72px"></button>
+      </div>
+    </section>
+
+    <section class="screen" id="vendingScreen" aria-label="iBeer vending machine">
+      <img class="bg" src="assets/vending1280.jpg" alt="" />
+      <div class="art">
+      <img id="halo" src="assets/Halo.png" alt="" />
+      <button class="hit drinkHit plateHit" type="button" data-drink="lager" aria-label="Beerlager" style="left:17px;top:41px;width:153px;height:72px"></button>
+      <button class="hit drinkHit plateHit" type="button" data-drink="lite" aria-label="Lite" style="left:17px;top:121px;width:153px;height:72px"></button>
+      <button class="hit drinkHit plateHit" type="button" data-drink="stout" aria-label="Gudness" style="left:17px;top:201px;width:153px;height:72px"></button>
+      <button class="hit drinkHit plateHit" type="button" data-drink="hefe" aria-label="Amberweizen" style="left:17px;top:281px;width:153px;height:72px"></button>
+      <button class="hit drinkHit plateHit" type="button" data-drink="mouthwash" aria-label="Mouthwash" style="left:17px;top:361px;width:153px;height:72px"></button>
+      <button class="hit plateHit" id="coinSlot" type="button" aria-label="Menu" style="left:185px;top:108px;width:128px;height:185px"></button>
+      <button class="hit" id="vendingLogos" type="button" aria-label="More flavors" style="left:18px;top:436px;width:168px;height:46px"></button>
+      <button class="hit round corner" id="vendingMenu" type="button" aria-label="Menu" style="left:243px;top:418px;width:72px;height:72px"></button>
+      </div>
+    </section>
+
+    <section class="screen" id="menuScreen" aria-label="iBeer Settings">
+      <img class="bg" src="assets/menu1280.jpg" alt="" />
+      <div class="art">
+      <div id="menuMarks"></div>
+      <button class="hit" id="instructions" type="button" aria-label="Instructions, Help and Contact" style="left:185px;top:8px;width:125px;height:42px"></button>
+      <button class="hit soundHit round iconHit" type="button" data-key="soundSystem" aria-label="Sound: system" style="left:86px;top:68px;width:58px;height:58px"></button>
+      <button class="hit soundHit round iconHit" type="button" data-key="soundFizz" aria-label="Sound: fizz" style="left:149px;top:68px;width:52px;height:58px"></button>
+      <button class="hit soundHit round iconHit" type="button" data-key="soundVoice" aria-label="Sound: voice and burp" style="left:205px;top:66px;width:106px;height:62px"></button>
+      <button class="hit startHit round iconHit" type="button" data-mode="button" aria-label="Start: button" style="left:66px;top:131px;width:50px;height:58px"></button>
+      <button class="hit startHit round iconHit" type="button" data-mode="machine" aria-label="Start: machine" style="left:115px;top:131px;width:50px;height:58px"></button>
+      <button class="hit startHit round iconHit" type="button" data-mode="coin" aria-label="Start: coin" style="left:163px;top:131px;width:50px;height:58px"></button>
+      <button class="hit startHit round iconHit" type="button" data-mode="home" aria-label="Start: home" style="left:211px;top:131px;width:50px;height:58px"></button>
+      <button class="hit startHit round iconHit" type="button" data-mode="photo" aria-label="Start: photo" style="left:258px;top:131px;width:52px;height:58px"></button>
+      <button class="hit extraHit round iconHit" type="button" data-key="infoBtn" aria-label="Extras: info button" style="left:106px;top:203px;width:58px;height:58px"></button>
+      <button class="hit extraHit round iconHit" type="button" data-key="slimy" aria-label="Extras: slimy glass" style="left:166px;top:203px;width:58px;height:58px"></button>
+      <button class="hit extraHit round iconHit" type="button" data-key="drinkClose" aria-label="Extras: drink and close" style="left:231px;top:203px;width:72px;height:58px"></button>
+      <button class="hit" id="menuLogos" type="button" aria-label="More flavors" style="left:12px;top:240px;width:168px;height:46px"></button>
+      <button class="hit inertHit" type="button" aria-label="Popcorn" style="left:176px;top:238px;width:64px;height:64px"></button>
+      <button class="hit inertHit" type="button" aria-label="Money" style="left:244px;top:238px;width:64px;height:64px"></button>
+      <button class="hit inertHit" type="button" aria-label="News" style="left:15px;top:290px;width:140px;height:42px"></button>
+      <button class="hit inertHit" type="button" aria-label="How to video" style="left:15px;top:340px;width:140px;height:52px"></button>
+      <button class="hit inertHit" type="button" aria-label="More Trix" style="left:15px;top:398px;width:140px;height:38px"></button>
+      <button class="hit inertHit" type="button" aria-label="Tell a friend" style="left:15px;top:440px;width:140px;height:38px"></button>
+      <button class="hit inertHit" type="button" aria-label="Rate and comment" style="left:168px;top:348px;width:140px;height:52px"></button>
+      <button class="hit pill" id="menuOk" type="button" aria-label="OK" style="left:168px;top:408px;width:140px;height:64px"></button>
+      </div>
+    </section>
+
+    <section class="screen" id="selectorScreen" aria-label="Flavors and voices">
+      <img class="bg" src="assets/welcome1280.jpg" alt="" />
+      <div id="selectorScroll"></div>
+      <button id="selectorDone" type="button" aria-label="Done"><img src="assets/Bdone.png" alt="" /></button>
+    </section>
+
+    <section class="screen" id="buttonScreen" aria-label="Magic Button">
+      <img class="bg" id="buttonBg" src="assets/magicOff1280.jpg" alt="" />
+      <img id="photoBg" alt="" />
+      <button class="hit magicHit" id="trickTap" type="button" aria-label="Start" style="left:0;top:0;width:320px;height:100%"></button>
+      <button class="hit round corner" id="buttonMenu" type="button" aria-label="Menu" style="left:243px;bottom:16px;width:72px;height:72px"></button>
+    </section>
+
+    <section class="screen" id="coinScreen" aria-label="Coin trick">
+      <div class="coinZoom"></div>
+      <button class="hit coinHit" id="coinTap" type="button" aria-label="Insert coin" style="left:0;top:0;width:320px;height:100%"></button>
+      <button class="hit round corner" id="coinMenu" type="button" aria-label="Menu" style="left:243px;bottom:16px;width:72px;height:72px"></button>
+    </section>
+
+    <section id="fluid" aria-label="iBeer">
+      <canvas id="glass"></canvas>
+      <img id="eggImg" src="assets/egg.webp" alt="" />
+      <button id="infoBtn" type="button" aria-label="Info">i</button>
+    </section>
+
+    <input type="file" id="photoInput" accept="image/*" class="sr" aria-label="Choose a photo" />
+    <div id="fade"></div>
+    <div id="sheetWrap">
+      <div id="sheet" role="alertdialog" aria-labelledby="sheetTitle">
+        <h2 id="sheetTitle"></h2>
+        <p id="sheetText"></p>
+        <div id="sheetButtons"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* fresh/settled: quadros reais da sequencia de espuma (15 = cabeca
+     recem-formada e espessa, 80 = assentada e fina). bub: gas de verdade
+     (rate = densidade, size = raio, speed = subida). tint: cor da espuma. */
+  var DRINKS = {
+    lager:     { name: "Beerlager",      plate: "_beerlager",  tex: "assets/tex-lager.webp",     fresh: 22, settled: 52, fizz: true,  foam: "Foam", haloY: 78,  bub: { rate: 1.0, size: 3.4, speed: 1.0 } },
+    lite:      { name: "Lite",           plate: "_litebeer",   tex: "assets/tex-lite.webp",      fresh: 38, settled: 68, fizz: true,  foam: "Foam", haloY: 158, bub: { rate: 0.8, size: 3.0, speed: 1.05 } },
+    stout:     { name: "Gudness",        plate: "_gudness",    tex: "assets/tex-stout.webp",     fresh: 15, settled: 38, fizz: true,  foam: "Foam", haloY: 238, bub: { rate: 0.55, size: 2.2, speed: 0.55 }, tint: ["#d8b98a", 0.45] },
+    hefe:      { name: "Amberweizen",    plate: "_amber",      tex: "assets/tex-hefe.webp",      fresh: 16, settled: 34, fizz: true,  foam: "Foam", haloY: 318, bub: { rate: 1.1, size: 3.2, speed: 0.9 }, tint: ["#fff2d8", 0.22] },
+    mouthwash: { name: "Mouthwash",      plate: "_mouthwash",  tex: "assets/tex-mouthWash.webp", fresh: 30, settled: 66, fizz: false, foam: "foam", haloY: 398, end: "gargle", tint: ["#bfe8ff", 0.3] },
+    coffee:    { name: "Coffee",         plate: "_coffee",     c1: "#4a2a12", c2: "#1d0e04", fresh: 52, settled: 76, fizz: false, foam: "foam", steam: true, tint: ["#c89b62", 0.5] },
+    cola:      { name: "Cola Soda",      plate: "_sodacola",   c1: "#2a1408", c2: "#0d0502", fresh: 18, settled: 60, fizz: true,  foam: "Soda", bub: { rate: 1.7, size: 3.8, speed: 1.5 }, tint: ["#d8b090", 0.3] },
+    lime:      { name: "Lime Soda",      plate: "_sodalime",   c1: "#9fe870", c2: "#3f9e2c", fresh: 22, settled: 64, fizz: true,  foam: "Soda", bub: { rate: 1.5, size: 3.6, speed: 1.45 }, tint: ["#c8ffb0", 0.3] },
+    energy:    { name: "Energy Drink",   plate: "_sodaenergy", c1: "#f2c14e", c2: "#b97a08", fresh: 15, settled: 54, fizz: true,  foam: "Soda", bub: { rate: 1.8, size: 3.6, speed: 1.6 }, tint: ["#ffe28a", 0.3] },
+    water:     { name: "Water",          plate: "_sodawater",  c1: "#dff4fc", c2: "#8fcbe8", fresh: 34, settled: 70, fizz: true,  foam: "Soda", bub: { rate: 0.9, size: 3.4, speed: 1.2 } },
+    milk:      { name: "Milk",           plate: "_milk",       c1: "#ffffff", c2: "#e6e0d2", fresh: 44, settled: 70, fizz: false, foam: "foam" },
+    chocmilk:  { name: "Chocolate Milk", plate: "_milkchoc",   c1: "#8a5a33", c2: "#4c2c14", fresh: 48, settled: 72, fizz: false, foam: "foam", tint: ["#a9744a", 0.55] },
+    strawmilk: { name: "Strawberry Milk",plate: "_milkstraw",  c1: "#ffc2d4", c2: "#ef7fa5", fresh: 48, settled: 72, fizz: false, foam: "foam", tint: ["#ffb7cc", 0.5] },
+    alienmilk: { name: "Alien Milk",     plate: "_milkalien",  c1: "#8dff9e", c2: "#1fae4a", fresh: 28, settled: 58, fizz: true,  foam: "foam", bub: { rate: 0.7, size: 2.8, speed: 0.9 }, tint: ["#9dff9e", 0.45] },
+    redwine:   { name: "Red Wine",       plate: "_winered",    c1: "#8e1630", c2: "#3d0512", fresh: 54, settled: 75, fizz: false, foam: "foam", tint: ["#d98aa0", 0.4] },
+    whitewine: { name: "White Wine",     plate: "_winewhite",  c1: "#f4e6a8", c2: "#cdb45e", fresh: 57, settled: 77, fizz: false, foam: "foam", tint: ["#fff3c4", 0.3] },
+    rosewine:  { name: "Rosé Wine",      plate: "_winerose",   c1: "#f6b8c8", c2: "#d96b8c", fresh: 54, settled: 75, fizz: false, foam: "foam", tint: ["#ffc4d4", 0.35] },
+    brut:      { name: "Champagne",      plate: "_winebrute",  c1: "#f7ecc0", c2: "#d9bc66", fresh: 20, settled: 56, fizz: true,  foam: "Soda", bub: { rate: 1.6, size: 1.9, speed: 1.25 }, tint: ["#fff6d8", 0.25] }
+  };
+  var GROUPS = [
+    ["Soda Flavors", ["cola", "lime", "energy", "water", "coffee"]],
+    ["Milk Flavors", ["milk", "chocmilk", "strawmilk", "alienmilk"]],
+    ["Wine Flavors", ["brut", "redwine", "rosewine", "whitewine"]]
+  ];
+  var VOICES = [
+    ["Voice Parody Pack 1", [
+      ["austin", "Cheeky Spy", "“Essa bebida te deixou excitada, baby?…”"],
+      ["homerbeer", "Springfield Fool", "“Cerveja: a causa e a solução…”"],
+      ["caine", "Cockney Actor", "“Era só pra virar a maldita cerveja…”"],
+      ["godfather", "Mob Boss", "“Uma cerveja que você não podia recusar.”"],
+      ["ozzy", "Metal Legend", "“CALA A BOCA! Alguém bebeu o meu iBeer…”"]
+    ]],
+    ["Voice Parody Pack 2", [
+      ["connery", "Scottish Spy", "“O nome é Beer. iBeer…”"],
+      ["saw", "Scary Whisper", "“Eu quero jogar um jogo…”"],
+      ["simon", "Talent Scout", "“Essa bebida foi de outro nível…”"],
+      ["homerfunction", "Yellow Philosopher", "“Homer não funcionar bem sem cerveja.”"],
+      ["ramsey", "Cookery Whizz", "“Muito gostoso! Absolutamente incrível!”"]
+    ]]
+  ];
+
+  var DEFAULTS = {
+    soundSystem: true, soundFizz: true, soundVoice: true,
+    startMode: "machine", infoBtn: true, slimy: false, drinkClose: false,
+    drink: "lager", voice: "austin"
+  };
+  var settings = {};
+  try {
+    var saved = JSON.parse(localStorage.getItem("ibeer441-settings") || "{}");
+    for (var k in DEFAULTS) settings[k] = (k in saved) ? saved[k] : DEFAULTS[k];
+  } catch (e) { for (var k2 in DEFAULTS) settings[k2] = DEFAULTS[k2]; }
+  if (!DRINKS[settings.drink]) settings.drink = "lager";
+  function saveSettings() {
+    try { localStorage.setItem("ibeer441-settings", JSON.stringify(settings)); } catch (e) {}
+  }
+
+  var stage = document.getElementById("stage");
+  var content = document.getElementById("content");
+  var canvas = document.getElementById("glass");
+  var ctx = canvas.getContext("2d");
+  var W = 320, H = 693; /* H = altura de design, acompanha a tela real */
+  var baseScale = 1;
+  function layout() {
+    var r = stage.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    /* largura toda, escala uniforme: H cresce/encolhe com a tela e so a
+       madeira/preto/liquido de continuacao entra ou sai nas bordas.
+       Piso 480 = arte original inteira; teto 880 = extensao gerada. */
+    H = Math.max(480, Math.min(880, 320 * r.height / r.width));
+    var scale = r.width / 320;
+    if (320 * r.height / r.width > 880) scale = r.height / 880;
+    content.style.height = H + "px";
+    content.style.transform = "translate(-50%,-50%) scale(" + scale + ")";
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(320 * scale * dpr);
+    canvas.height = Math.round(H * scale * dpr);
+    baseScale = scale * dpr;
+    ctx.setTransform(baseScale, 0, 0, baseScale, 0, 0);
+    if (typeof resizeCondensation === "function") resizeCondensation();
+  }
+  window.addEventListener("resize", layout);
+  window.addEventListener("orientationchange", function () { setTimeout(layout, 60); });
+  layout();
+
+  var SOUND_CAT = {
+    Data01: "soundSystem", Menu: "soundSystem", Servo: "soundSystem", breakglass: "soundSystem",
+    ch_fill: "soundFizz", ch_bubbles: "soundFizz", shakeFizz: "soundFizz",
+    burp: "soundVoice", gargle: "soundVoice"
+  };
+  var VOICE_IDS = ["austin","caine","godfather","homerbeer","homerfunction","ozzy","ramsey","saw","simon","connery"];
+  VOICE_IDS.forEach(function (id) { SOUND_CAT["voice-" + id] = "soundVoice"; });
+  var actx = null, buffers = {}, loopSrc = null, loopGain = null;
+  function initAudio() {
+    if (actx) { if (actx.resume) actx.resume(); return; }
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.resume) actx.resume();
+      Object.keys(SOUND_CAT).forEach(function (name) {
+        fetch("assets/audio/" + name + ".mp3").then(function (r) { return r.arrayBuffer(); })
+          .then(function (ab) { return actx.decodeAudioData(ab); })
+          .then(function (buf) { buffers[name] = buf; })
+          .catch(function () {});
+      });
+    } catch (e) {}
+  }
+  function play(name, vol) {
+    var cat = SOUND_CAT[name];
+    if (cat && !settings[cat]) return;
+    if (!actx || !buffers[name]) return;
+    try {
+      var src = actx.createBufferSource();
+      src.buffer = buffers[name];
+      var g = actx.createGain();
+      g.gain.value = vol == null ? 1 : vol;
+      src.connect(g); g.connect(actx.destination);
+      src.start();
+      return src;
+    } catch (e) {}
+  }
+  function startBubbles() {
+    stopBubbles();
+    if (!settings.soundFizz || !actx || !buffers.ch_bubbles) return;
+    try {
+      loopSrc = actx.createBufferSource();
+      loopSrc.buffer = buffers.ch_bubbles;
+      loopSrc.loop = true;
+      var g = actx.createGain();
+      var bubCfg = DRINKS[drinkId].bub;
+      g.gain.value = bubCfg ? 0.3 + bubCfg.rate * 0.16 : 0.45;
+      loopGain = g;
+      loopSrc.connect(g); g.connect(actx.destination);
+      loopSrc.start();
+    } catch (e) {}
+  }
+  function stopBubbles() {
+    if (loopSrc) { try { loopSrc.stop(); } catch (e) {} loopSrc = null; loopGain = null; }
+    if (typeof stopDrainSound === "function") stopDrainSound();
+  }
+  var lastClickAt = {};
+  function playClick(name, vol) {
+    var now = performance.now();
+    if (lastClickAt[name] && now - lastClickAt[name] < 380) return;
+    lastClickAt[name] = now;
+    play(name, vol);
+  }
+  /* Efeito de botao de verdade em TODO toque: afunda no pointerdown
+     (nao espera o click), som sincronizado com o apertar e volta ao soltar,
+     arrastar pra fora ou rolar a lista. */
+  var pressEl = null, pressX = 0, pressY = 0;
+  function pressSoundFor(btn) {
+    if (btn.classList.contains("plate") || btn.classList.contains("voiceBtn")) return null;
+    if (btn.id === "trickTap" || btn.id === "coinTap" || btn.id === "coinSlot") return ["Servo", 0.9];
+    if (btn.classList.contains("corner") || btn.id === "vendingLogos" || btn.id === "menuLogos") return ["Menu", 0.85];
+    if (btn.classList.contains("inertHit")) return ["Data01", 0.5];
+    return ["Data01", 0.8];
+  }
+  function clearPress(restoreHalo) {
+    if (!pressEl) return;
+    if (pressEl.id === "trickTap" && settings.startMode === "button")
+      document.getElementById("buttonBg").src = "assets/magicOff1280.jpg";
+    pressEl.classList.remove("pressed");
+    var scr = pressEl.closest ? pressEl.closest(".screen") : null;
+    if (scr) scr.classList.remove("pressing");
+    if (restoreHalo && pressEl.classList.contains("drinkHit")) placeHalo(drinkId);
+    pressEl = null;
+  }
+  document.addEventListener("pointerdown", function (e) {
+    initAudio();
+    var btn = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!btn) return;
+    clearPress(true);
+    pressEl = btn; pressX = e.clientX; pressY = e.clientY;
+    btn.classList.add("pressed");
+    var scr = btn.closest ? btn.closest(".screen") : null;
+    if (scr && (btn.id === "trickTap" || btn.id === "coinTap")) scr.classList.add("pressing");
+    if (btn.id === "trickTap" && settings.startMode === "button")
+      document.getElementById("buttonBg").src = "assets/magicOn1280.jpg";
+    if (btn.classList.contains("drinkHit")) placeHalo(btn.getAttribute("data-drink"));
+    var snd = pressSoundFor(btn);
+    if (snd) playClick(snd[0], snd[1]);
+    if (navigator.vibrate) { try { navigator.vibrate(6); } catch (err) {} }
+  }, true);
+  document.addEventListener("pointermove", function (e) {
+    if (pressEl && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 16) clearPress(true);
+  }, true);
+  ["pointerup", "pointercancel"].forEach(function (ev) {
+    document.addEventListener(ev, function () { clearPress(false); }, true);
+  });
+  window.addEventListener("blur", function () { clearPress(true); });
+
+  var imgCache = {};
+  function loadImg(src) {
+    if (!imgCache[src]) { var im = new Image(); im.src = src; imgCache[src] = im; }
+    return imgCache[src];
+  }
+  Object.keys(DRINKS).forEach(function (id) { if (DRINKS[id].tex) loadImg(DRINKS[id].tex); });
+  /* TODOS os quadros da sequencia DA BEBIDA ATUAL: quadro nao carregado =
+     espuma some um instante no meio da subida (era um dos bugs). Os outros
+     conjuntos carregam ao trocar de bebida: decodificar os 198 quadros HD
+     de uma vez estourava a memoria do iPhone e engasgava a rotacao. */
+  var foamSetLoaded = {};
+  function preloadFoamSet(prefix) {
+    if (foamSetLoaded[prefix]) return;
+    foamSetLoaded[prefix] = true;
+    for (var n = 15; n <= 80; n++) {
+      var im = loadImg(foamFile(prefix, n));
+      if (im.decode) im.decode().catch(function () {});
+    }
+  }
+  function foamFile(prefix, n) {
+    var pad = prefix === "foam" ? ("00" + n).slice(-3) : ("000" + n).slice(-4);
+    return "assets/" + prefix + "_" + pad + ".webp";
+  }
+  ["assets/slime.jpg", "assets/slimeReflect.jpg", "assets/oldbubbles0001.jpg",
+   "assets/Condensation.webp", "assets/steam.png", "assets/bubble16.png"].forEach(loadImg);
+  function foamSrc(drink, frame) {
+    var f = Math.max(15, Math.min(80, Math.round(frame)));
+    return foamFile(drink.foam, f);
+  }
+
+  var screen = "welcome", returnScreen = "vending", selectorReturn = "vending";
+  var drinkId = settings.drink;
+  var fadeEl = document.getElementById("fade");
+  var screens = {
+    welcome: document.getElementById("welcomeScreen"),
+    vending: document.getElementById("vendingScreen"),
+    menu: document.getElementById("menuScreen"),
+    selector: document.getElementById("selectorScreen"),
+    button: document.getElementById("buttonScreen"),
+    coin: document.getElementById("coinScreen"),
+    fluid: document.getElementById("fluid")
+  };
+  function show(name) {
+    var changed = screen !== name;
+    screen = name;
+    Object.keys(screens).forEach(function (key) {
+      screens[key].classList.toggle("on", key === name);
+      if (key !== name) screens[key].classList.remove("enter", "pressing");
+    });
+    if (changed && screens[name]) {
+      var el = screens[name];
+      el.classList.remove("enter");
+      void el.offsetWidth;
+      el.classList.add("enter");
+      setTimeout(function () { el.classList.remove("enter"); }, 340);
+    }
+    if (name !== "fluid") stopBubbles();
+    document.getElementById("infoBtn").style.display =
+      (name === "fluid" && settings.infoBtn) ? "block" : "none";
+  }
+  function fadeTo(fn) {
+    fadeEl.style.opacity = "1";
+    setTimeout(function () { fn(); fadeEl.style.opacity = "0"; }, 300);
+  }
+  var sheetWrap = document.getElementById("sheetWrap");
+  function showSheet(title, text, buttons) {
+    document.getElementById("sheetTitle").textContent = title;
+    document.getElementById("sheetText").textContent = text;
+    var box = document.getElementById("sheetButtons");
+    box.innerHTML = "";
+    (buttons || [{ label: "OK", primary: true }]).forEach(function (b) {
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.textContent = b.label;
+      if (b.primary) btn.className = "primary";
+      btn.addEventListener("click", function () {
+        sheetWrap.classList.remove("on");
+        if (b.fn) b.fn();
+      });
+      box.appendChild(btn);
+    });
+    sheetWrap.classList.add("on");
+  }
+  var INSTRUCTIONS = "Tilt your device to drink. Shake it to make foam. " +
+    "This menu can always be opened by tapping lower right corner. " +
+    "Tap the lock on the vending machine to get back to this menu. " +
+    "Tap the Energy / Water / Cola / Milk logos for more flavors and voices.";
+
+  var MARKS = [
+    ["soundSystem", 90, 72, 50], ["soundFizz", 152, 74, 46], ["soundVoice", 216, 58, 78],
+    ["start:button", 70, 139, 42], ["start:machine", 119, 139, 42], ["start:coin", 167, 139, 42],
+    ["start:home", 215, 139, 42], ["start:photo", 262, 139, 42],
+    ["infoBtn", 110, 207, 50], ["slimy", 170, 207, 50], ["drinkClose", 237, 202, 60]
+  ];
+  var markEls = {};
+  var marksBox = document.getElementById("menuMarks");
+  MARKS.forEach(function (m) {
+    var d = document.createElement("div");
+    d.className = "mark";
+    d.style.left = m[1] + "px"; d.style.top = m[2] + "px";
+    d.style.width = m[3] + "px"; d.style.height = m[3] + "px";
+    marksBox.appendChild(d);
+    markEls[m[0]] = d;
+  });
+  function refreshMenu() {
+    ["soundSystem", "soundFizz", "soundVoice", "infoBtn", "slimy", "drinkClose"].forEach(function (key) {
+      markEls[key].className = "mark " + (settings[key] ? "on" : "off");
+    });
+    ["button", "machine", "coin", "home", "photo"].forEach(function (mode) {
+      markEls["start:" + mode].className = "mark " + (settings.startMode === mode ? "on" : "off");
+    });
+  }
+  refreshMenu();
+  function openMenu(from) {
+    returnScreen = from || (screen === "menu" ? returnScreen : screen);
+    refreshMenu();
+    playClick("Menu", 0.9);
+    show("menu");
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".soundHit, .extraHit"), function (btn) {
+    btn.addEventListener("click", function () {
+      var key = btn.getAttribute("data-key");
+      settings[key] = !settings[key];
+      saveSettings(); refreshMenu();
+      playClick("Data01", 0.7);
+      if (key === "soundFizz" && !settings.soundFizz) stopBubbles();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".startHit"), function (btn) {
+    btn.addEventListener("click", function () {
+      settings.startMode = btn.getAttribute("data-mode");
+      saveSettings(); refreshMenu();
+      playClick("Data01", 0.7);
+      if (settings.startMode === "photo" && !photoURL) pickPhoto();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".inertHit"), function (btn) {
+    btn.addEventListener("click", function () { playClick("Data01", 0.45); });
+  });
+  document.getElementById("instructions").addEventListener("click", function () {
+    playClick("Data01", 0.7);
+    showSheet("iBeer", INSTRUCTIONS);
+  });
+  document.getElementById("menuOk").addEventListener("click", function () {
+    playClick("Data01", 0.8);
+    if (returnScreen === "fluid" && level > 0) {
+      show("fluid");
+      if (DRINKS[drinkId].fizz) startBubbles();
+    } else if (returnScreen === "selector") show("selector");
+    else show("vending");
+  });
+  document.getElementById("menuLogos").addEventListener("click", function () { openSelector("menu"); });
+
+  var selectorScroll = document.getElementById("selectorScroll");
+  function buildSelector() {
+    selectorScroll.innerHTML = "";
+    GROUPS.forEach(function (group) {
+      var h = document.createElement("h2"); h.textContent = group[0];
+      selectorScroll.appendChild(h);
+      var grid = document.createElement("div"); grid.className = "plateGrid";
+      group[1].forEach(function (id) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "plate" + (drinkId === id ? " sel" : "");
+        b.setAttribute("aria-label", DRINKS[id].name);
+        b.innerHTML = '<img src="assets/' + DRINKS[id].plate + '.png" alt="" />';
+        b.addEventListener("click", function () { chooseDrink(id); });
+        grid.appendChild(b);
+      });
+      selectorScroll.appendChild(grid);
+    });
+    VOICES.forEach(function (pack) {
+      var h = document.createElement("h2"); h.textContent = pack[0];
+      selectorScroll.appendChild(h);
+      pack[1].forEach(function (v) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "voiceBtn" + (settings.voice === v[0] ? " sel" : "");
+        b.innerHTML = v[1] + "<small>" + v[2] + "</small>";
+        b.addEventListener("click", function () {
+          settings.voice = v[0]; saveSettings(); buildSelector();
+          if (!settings.soundVoice) { settings.soundVoice = true; saveSettings(); refreshMenu(); }
+          play("voice-" + v[0], 1);
+        });
+        selectorScroll.appendChild(b);
+      });
+    });
+    var h2 = document.createElement("h2"); h2.textContent = "Standard";
+    selectorScroll.appendChild(h2);
+    var sb = document.createElement("button");
+    sb.type = "button";
+    sb.className = "voiceBtn" + (settings.voice === "standard" ? " sel" : "");
+    sb.innerHTML = "Standard Belch<small>Arroto clássico</small>";
+    sb.addEventListener("click", function () {
+      settings.voice = "standard"; saveSettings(); buildSelector();
+      play("burp", 1);
+    });
+    selectorScroll.appendChild(sb);
+  }
+  function openSelector(from) {
+    selectorReturn = from || screen;
+    buildSelector();
+    playClick("Menu", 0.7);
+    show("selector");
+    selectorScroll.scrollTop = 0;
+  }
+  /* Rolagem por arrastar no seletor (garante no iPhone) */
+  var selDragY = null, selDragTop = 0, selDragged = false;
+  selectorScroll.addEventListener("pointerdown", function (e) {
+    selDragY = e.clientY; selDragTop = selectorScroll.scrollTop; selDragged = false;
+  });
+  selectorScroll.addEventListener("pointermove", function (e) {
+    if (selDragY === null) return;
+    var dy = e.clientY - selDragY;
+    if (Math.abs(dy) > 8) selDragged = true;
+    if (selDragged) selectorScroll.scrollTop = selDragTop - dy;
+  });
+  function selDragEnd() { selDragY = null; }
+  selectorScroll.addEventListener("pointerup", selDragEnd);
+  selectorScroll.addEventListener("pointercancel", selDragEnd);
+  selectorScroll.addEventListener("click", function (e) {
+    if (selDragged) { e.stopPropagation(); e.preventDefault(); selDragged = false; }
+  }, true);
+  document.getElementById("selectorDone").addEventListener("click", function () {
+    playClick("Data01", 0.8);
+    show(selectorReturn === "menu" ? "menu" : "vending");
+  });
+  document.getElementById("vendingLogos").addEventListener("click", function () { openSelector("vending"); });
+
+  var photoURL = null;
+  var photoInput = document.getElementById("photoInput");
+  function pickPhoto() { try { photoInput.click(); } catch (e) {} }
+  photoInput.addEventListener("change", function () {
+    var f = photoInput.files && photoInput.files[0];
+    if (!f) return;
+    if (photoURL) URL.revokeObjectURL(photoURL);
+    photoURL = URL.createObjectURL(f);
+    document.getElementById("photoBg").src = photoURL;
+    if (screen === "menu") showTrick();
+  });
+
+  var lastAskAt = -10000;
+  function askMotion() {
+    if (gyroLive && motionLive) return;
+    var now = performance.now();
+    if (now - lastAskAt < 1500) return;
+    lastAskAt = now;
+    try {
+      /* os DOIS no mesmo gesto: orientacao (vetor de gravidade fundido,
+         sinal sem ambiguidade) E movimento (shake). Pedir so um e nunca
+         mais tentar era um caminho pro giro nao funcionar no iPhone. */
+      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+        var p = DeviceOrientationEvent.requestPermission();
+        if (p && p.catch) p.catch(function () {});
+      }
+      if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+        var q = DeviceMotionEvent.requestPermission();
+        if (q && q.catch) q.catch(function () {});
+      }
+    } catch (e) {}
+  }
+  var askMotionOnce = askMotion;
+  function goStart() {
+    if (settings.startMode === "machine") { show("vending"); placeHalo(drinkId); }
+    else if (settings.startMode === "coin") show("coin");
+    else showTrick();
+  }
+  function showTrick() {
+    var bg = document.getElementById("buttonBg");
+    var photo = document.getElementById("photoBg");
+    if (settings.startMode === "home") { bg.src = "assets/stock1280.jpg"; photo.style.display = "none"; }
+    else if (settings.startMode === "photo" && photoURL) { photo.style.display = "block"; }
+    else { bg.src = "assets/magicOff1280.jpg"; photo.style.display = "none"; }
+    show("button");
+  }
+  document.getElementById("welcomeOk").addEventListener("click", function () {
+    askMotionOnce();
+    initAudio();
+    setTimeout(function () { playClick("Data01", 0.9); }, 60);
+    fadeTo(goStart);
+  });
+  document.getElementById("welcomeMenu").addEventListener("click", function () {
+    askMotionOnce(); initAudio(); openMenu("vending");
+  });
+  document.getElementById("trickTap").addEventListener("click", function () {
+    if (settings.startMode === "photo" && !photoURL) { pickPhoto(); return; }
+    playClick("Servo", 0.9);
+    setTimeout(startFluid, 450);
+  });
+  document.getElementById("coinTap").addEventListener("click", function () {
+    playClick("Servo", 0.9);
+    setTimeout(startFluid, 450);
+  });
+  document.getElementById("buttonMenu").addEventListener("click", function () { openMenu("vending"); });
+  document.getElementById("coinMenu").addEventListener("click", function () { openMenu("vending"); });
+
+  var halo = document.getElementById("halo");
+  function placeHalo(id) {
+    if (DRINKS[id].haloY) {
+      halo.style.left = "-8px";
+      halo.style.top = (DRINKS[id].haloY - 47) + "px";
+      halo.style.opacity = "1";
+    } else halo.style.opacity = "0";
+  }
+  function chooseDrink(id) {
+    drinkId = id;
+    preloadFoamSet(DRINKS[id].foam);
+    settings.drink = id;
+    saveSettings();
+    placeHalo(id);
+    playClick("Data01", 0.9);
+    askMotion();
+    setTimeout(function () {
+      if (settings.startMode === "button" || settings.startMode === "home" ||
+          (settings.startMode === "photo" && photoURL)) showTrick();
+      else if (settings.startMode === "coin") show("coin");
+      else startFluid();
+    }, 420);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".drinkHit"), function (btn) {
+    btn.addEventListener("click", function () { chooseDrink(btn.getAttribute("data-drink")); });
+  });
+  document.getElementById("coinSlot").addEventListener("click", function () { openMenu("vending"); });
+  document.getElementById("vendingMenu").addEventListener("click", function () { openMenu("vending"); });
+
+  var mode = "idle";
+  var level = 0, foamBoost = 0, emptyT = 0, headForm = 0;
+  var condAlpha = 0, residue = 0;
+  /* efeito da cerveja: espuma viva (fresh 1 = recem-formada, cai devagar
+     ate assentar), onda elastica com crista viajando, renda nas paredes,
+     gotas de condensacao escorrendo e transbordo no encher/shake */
+  /* Modelo original (FluidView/FluidEAGLview): UMA camada de espuma
+     presa a superficie (translacao + rotacao do horizonte), a sequencia
+     de quadros anima a textura dela e Head/Fizz por bebida mandam na
+     espessura/gas. foamPos = posicao continua na sequencia (15..80),
+     nunca salta: anda em subquadro e o desenho faz crossfade. */
+  var foamPos = 52, foamScale = 1.38, drainFlowS = 0, surfAccelS = 0;
+  var waveAmp = 0, waveVel = 0, wavePhase = 0;
+  var lace = [], pops = [], condDrops = [], overflow = [];
+  var maxLevel = 0, lastLaceLevel = 1, fillDoneAt = -10000;
+  /* Fisica pelo VETOR DE GRAVIDADE, nao por beta/gamma crus.
+     Perto da vertical (iPhone em pe) beta/gamma do Euler travam e trocam
+     de papel: era isso que fazia a cerveja subir do lado errado e drenar
+     inclinando pro lado. O vetor "pra cima do mundo" nas coordenadas do
+     aparelho (upT) nao tem esse defeito:
+       em pe:            up = (0, 1, 0)
+       inclinou pra direita (topo pra direita, lado direito baixo):
+                         up.x < 0  -> superficie gira ao contrario do
+                         aparelho, sobe na parede direita (lado baixo)
+                         e desce na esquerda, presa ao horizonte.
+       topo pra boca:    up.z < 0  -> pitch positivo, so ai drena.
+       topo pra longe:   up.z > 0  -> nunca drena. */
+  var upT = { x: 0, y: 1, z: 0 };   /* alvo, do sensor */
+  var upS = { x: 0, y: 1, z: 0 };   /* suavizado */
+  var orientUp = null, orientAt = -1e9; /* up de beta/gamma: fundido, sinal sem ambiguidade */
+  var motionUp = null, motionAt = -1e9;
+  var accelSign = 0, accelSignLocked = false; /* calibra 1x com confianca e TRAVA:
+     recalibrar a cada evento podia virar o sinal no meio do giro e matar o dreno */
+  var gyroLive = false, motionLive = false;
+  /* pitch CONTINUO (desembrulhado): 0 em pe, +90 topo pra boca na horizontal,
+     +180 invertido, sem salto de +179 pra -179 no meio do giro */
+  var pitchSmooth = 0, pitchCont = 0, pitchRawPrev = null;
+  var pitch0Cont = null, drainAngle = 0;
+  var surfAngle = 0, surfVel = 0;   /* phi da superficie, continuo, sem clamp: gira 360 */
+  var foamSlide = 0, foamSlideVel = 0; /* FoamSlide do original: camada desliza elastica */
+  function wrapDeg(a) { while (a > 180) a -= 360; while (a <= -180) a += 360; return a; }
+  function wrapRad(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a <= -Math.PI) a += 2 * Math.PI; return a; }
+  function screenAngleDeg() {
+    try {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number")
+        return window.screen.orientation.angle; /* window.screen: "screen" sozinho e o estado da tela */
+    } catch (e) {}
+    return 0;
+  }
+  /* vetor do aparelho -> moldura da tela (se a interface girou, a fisica
+     gira junto; sem isso virar o aparelho descolava espuma e dreno) */
+  function toScreenFrame(u) {
+    var a = screenAngleDeg() * Math.PI / 180;
+    if (!a) return u;
+    var c = Math.cos(a), sn = Math.sin(a);
+    return { x: u.x * c + u.y * sn, y: -u.x * sn + u.y * c, z: u.z };
+  }
+  var dragging = false, dragX0 = 0, dragY0 = 0, simRoll = 0, simPitch = 0;
+  var lastShakeAt = -10000, shakeHits = [], prevAcc = null, shakeCount = 0;
+  var keyTiltUntil = 0;
+  var drainSrc = null, drainGain = null, drainFlow = 0;
+  function stopDrainSound() {
+    if (drainSrc) { try { drainSrc.stop(); } catch (e) {} drainSrc = null; drainGain = null; }
+    drainFlow = 0;
+  }
+  function setDrainSound(flowNorm, drink) {
+    drainFlow = flowNorm;
+    if (flowNorm <= 0 || !settings.soundFizz || !actx || !buffers.gargle) { stopDrainSound(); return; }
+    try {
+      if (!drainSrc) {
+        drainSrc = actx.createBufferSource();
+        drainSrc.buffer = buffers.gargle;
+        drainSrc.loop = true;
+        drainGain = actx.createGain(); drainGain.gain.value = 0.001;
+        drainSrc.connect(drainGain); drainGain.connect(actx.destination);
+        drainSrc.start();
+      }
+      drainSrc.playbackRate.value = drink.end === "gargle" ? 1 : 0.88 + flowNorm * 0.3;
+      var target = 0.1 + flowNorm * 0.34;
+      drainGain.gain.setTargetAtTime(target, actx.currentTime, 0.08);
+    } catch (e) {}
+  }
+  var bubbles = [], steamP = [];
+  var bubbleStreams = [];
+  for (var bs = 0; bs < 9; bs++) bubbleStreams.push(18 + Math.random() * (W - 36));
+  function spawnBubble(drink, anywhere) {
+    var cfg = drink.bub || { rate: 1, size: 3.2, speed: 1 };
+    var stream = Math.random() < 0.55;
+    var bx = stream ? bubbleStreams[(Math.random() * bubbleStreams.length) | 0] + (Math.random() - 0.5) * 10
+                    : 8 + Math.random() * (W - 16);
+    /* mais densas embaixo: nascimento concentrado no fundo do copo */
+    var by = anywhere ? H - Math.pow(Math.random(), 1.5) * H * 0.92
+                      : H - Math.random() * H * 0.16;
+    return {
+      age: 0,
+      x: Math.max(6, Math.min(W - 6, bx)), y: by,
+      r: Math.max(1.1, cfg.size * 1.38 * (0.35 + Math.pow(Math.random(), 1.6) * 1.15)),
+      v: (26 + Math.random() * 58) * cfg.speed, w: Math.random() * 6.28,
+      a: 0.35 + Math.random() * 0.5
+    };
+  }
+  var condCanvas = document.createElement("canvas");
+  condCanvas.width = 320; condCanvas.height = 693;
+  var condCtx = condCanvas.getContext("2d");
+  function resizeCondensation() {
+    if (!condCanvas || Math.abs(condCanvas.height - Math.round(H)) < 4) return;
+    condCanvas.height = Math.round(H);
+    if (typeof drinkId !== "undefined" && DRINKS[drinkId]) resetCondensation();
+  }
+  function resetCondensation() {
+    if (!DRINKS[drinkId]) return;
+    condCtx.clearRect(0, 0, W, condCanvas.height);
+    if (DRINKS[drinkId].steam) return;
+    paintCondensation(0.12);
+  }
+  function paintCondensation(alpha) {
+    var im = loadImg("assets/Condensation.webp");
+    function paint() {
+      /* tile quadrado 256 no tamanho nativo, espelhado: gota redonda,
+         sem esticar na tela alta */
+      condCtx.globalAlpha = alpha;
+      for (var row = 0; row * 256 < condCanvas.height; row++) {
+        for (var col = 0; col < 2; col++) {
+          condCtx.save();
+          condCtx.translate(col * 256 + (col ? 256 : 0), row * 256 + (row % 2 ? 256 : 0));
+          condCtx.scale(col ? -1 : 1, row % 2 ? -1 : 1);
+          condCtx.drawImage(im, 0, 0, 256, 256);
+          condCtx.restore();
+        }
+      }
+      condCtx.globalAlpha = 1;
+    }
+    if (im.complete && im.naturalWidth) paint();
+    else im.addEventListener("load", paint);
+  }
+  function wipeCondensation(x, y, radius) {
+    var rad = radius || 36;
+    condCtx.save();
+    condCtx.globalCompositeOperation = "destination-out";
+    var g = condCtx.createRadialGradient(x, y, 1, x, y, rad);
+    g.addColorStop(0, "rgba(0,0,0,1)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    condCtx.fillStyle = g;
+    condCtx.beginPath(); condCtx.arc(x, y, rad, 0, 6.29); condCtx.fill();
+    condCtx.restore();
+  }
+
+  function spawnOverflow(n) {
+    for (var i = 0; i < n; i++) {
+      overflow.push({
+        x: 14 + Math.random() * (W - 28), len: 0,
+        max: 14 + Math.random() * 30, w: 10 + Math.random() * 14,
+        v: 14 + Math.random() * 20, a: 0.8, hold: 1.2 + Math.random() * 1.6,
+        seed: Math.random() * 10
+      });
+    }
+  }
+  function startFluid() {
+    mode = "filling";
+    level = 0.001;
+    foamBoost = 0;
+    foamPos = DRINKS[drinkId].settled; /* cabeca nasce fina e forma subindo */
+    drainFlowS = 0; surfAccelS = 0; waveAmp = 0; waveVel = 0;
+    foamScale = FOAM_BASE;
+    headForm = 0;
+    condAlpha = 0;
+    residue = 0;
+    lace = []; pops = []; condDrops = []; overflow = [];
+    maxLevel = 0; lastLaceLevel = 1;
+    waveAmp = 0; waveVel = 0;
+    bubbles = [];
+    shakeCount = 0;
+    pitch0Cont = null; /* neutro nasce limitado a +-12 do em-pe, nunca da pose inclinada */
+    preloadFoamSet(DRINKS[drinkId].foam);
+    askMotion();
+    stopDrainSound();
+    document.getElementById("eggImg").style.display = "none";
+    resetCondensation();
+    show("fluid");
+    play("ch_fill", 1);
+  }
+  function finishEmpty() {
+    level = 0;
+    residue = 1;
+    stopBubbles();
+    if (settings.drinkClose) {
+      mode = "idle";
+      fadeTo(goStart);
+    } else {
+      mode = "empty";
+      emptyT = 0;
+    }
+  }
+  function endNoise() {
+    if (DRINKS[drinkId].end === "gargle") {
+      play("gargle", 1);
+      return buffers.gargle ? Math.min(3200, buffers.gargle.duration * 1000) : 1600;
+    }
+    if (settings.voice && settings.voice !== "standard") {
+      play("voice-" + settings.voice, 1);
+      var b = buffers["voice-" + settings.voice];
+      return b ? Math.min(11000, b.duration * 1000 + 250) : 2600;
+    }
+    play("burp", 1);
+    return buffers.burp ? buffers.burp.duration * 1000 + 200 : 1100;
+  }
+
+  window.addEventListener("deviceorientation", function (e) {
+    if (e.gamma === null || e.beta === null) return;
+    if (e.beta === 0 && e.gamma === 0 && !e.alpha) return; /* desktop sem sensor */
+    var b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+    /* up do mundo nas coordenadas do aparelho, a partir do Euler da spec.
+       Continuo em qualquer angulo, inclusive invertido (beta passa de
+       180 pra -180 e o vetor nao salta). Fonte PRINCIPAL da fisica:
+       fundida no aparelho, sem o ruido de aceleracao da mao girando. */
+    orientUp = {
+      x: -Math.cos(b) * Math.sin(g),
+      y: Math.sin(b),
+      z: Math.cos(b) * Math.cos(g)
+    };
+    orientAt = performance.now();
+    gyroLive = true;
+  });
+  window.addEventListener("devicemotion", function (e) {
+    var a = e.accelerationIncludingGravity;
+    if (!a || a.x === null) return;
+    var m = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+    if (m > 6.5 && m < 13.5) {
+      /* Safari antigo inverte o sinal do acelerometro; a orientacao
+         desempata UMA vez, com confianca alta, e o sinal trava. */
+      if (!accelSignLocked && orientUp && performance.now() - orientAt < 500) {
+        var dot = (a.x * orientUp.x + a.y * orientUp.y + a.z * orientUp.z) / m;
+        if (dot > 0.55) { accelSign = 1; accelSignLocked = true; }
+        else if (dot < -0.55) { accelSign = -1; accelSignLocked = true; }
+      }
+      if (!accelSign && !orientUp) accelSign = 1; /* spec atual; orientacao corrige se vier */
+      motionLive = true;
+      motionAt = performance.now();
+      if (accelSign) motionUp = { x: accelSign * a.x / m, y: accelSign * a.y / m, z: accelSign * a.z / m };
+    }
+    if (prevAcc) {
+      var dx = a.x - prevAcc.x, dy = a.y - prevAcc.y, dz = a.z - prevAcc.z;
+      var jerk = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      /* limiar alto + picos separados: beber/inclinar nao dispara shake */
+      if (jerk > 19) {
+        var now = performance.now();
+        if (!shakeHits.length || now - shakeHits[shakeHits.length - 1] > 130) {
+          shakeHits = shakeHits.filter(function (t) { return now - t < 900; });
+          shakeHits.push(now);
+          if (shakeHits.length >= 3) { shakeHits = []; triggerShake(); }
+        }
+      }
+    }
+    prevAcc = { x: a.x, y: a.y, z: a.z };
+  });
+  function triggerShake() {
+    var now = performance.now();
+    if (now - lastShakeAt < 1300) return;
+    if (screen !== "fluid" || (mode !== "beer" && mode !== "filling")) return;
+    lastShakeAt = now;
+    shakeCount++;
+    foamBoost = Math.min(1.5, foamBoost + 0.9);
+    /* cabeca engrossa andando pela sequencia (ver frame), sem salto */
+    waveVel += (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 8);
+    surfVel += (upS.x >= 0 ? -1 : 1) * (0.12 + Math.random() * 0.12);
+    condAlpha = Math.min(1, condAlpha + 0.35);
+    if (level > 0.82) spawnOverflow(4 + ((Math.random() * 4) | 0));
+    bubbles.forEach(function (bb) { bb.y -= 30 + Math.random() * 90; });
+    play("shakeFizz", 1);
+    if (shakeCount >= 3) {
+      mode = "cracked";
+      stopBubbles();
+      play("breakglass", 1);
+      document.getElementById("eggImg").style.display = "block";
+    }
+  }
+
+  var fluidEl = document.getElementById("fluid");
+  var dragHist = [];
+  function contentPoint(e) {
+    var r = content.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * 320, y: (e.clientY - r.top) / r.height * H };
+  }
+  fluidEl.addEventListener("pointerdown", function (e) {
+    if (e.target && e.target.id === "infoBtn") return;
+    var p = contentPoint(e);
+    if (p.x > 243 && p.y > H - 88) { playClick("Menu", 0.85); openMenu("fluid"); return; }
+    if (mode === "cracked") {
+      document.getElementById("eggImg").style.display = "none";
+      shakeCount = 0;
+      mode = level > 0 ? "beer" : "empty";
+      if (mode === "beer" && DRINKS[drinkId].fizz) startBubbles();
+      return;
+    }
+    if (mode === "empty") { startFluid(); return; }
+    dragging = true;
+    dragX0 = e.clientX; dragY0 = e.clientY;
+    dragHist = [{ x: e.clientX, t: performance.now() }];
+    wipeCondensation(p.x, p.y);
+  });
+  fluidEl.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    var p = contentPoint(e);
+    wipeCondensation(p.x, p.y);
+    if (!gyroLive) {
+      simRoll = Math.max(-185, Math.min(185, (e.clientX - dragX0) * 0.42));
+      simPitch = Math.max(-70, Math.min(185, (e.clientY - dragY0) * 0.48));
+    }
+    var now = performance.now();
+    dragHist.push({ x: e.clientX, t: now });
+    dragHist = dragHist.filter(function (q) { return now - q.t < 700; });
+    if (dragHist.length > 4) {
+      var reversals = 0, dir = 0, travel = 0;
+      for (var i = 1; i < dragHist.length; i++) {
+        var d = dragHist[i].x - dragHist[i - 1].x;
+        travel += Math.abs(d);
+        if (Math.abs(d) > 6) {
+          var nd = d > 0 ? 1 : -1;
+          if (dir !== 0 && nd !== dir) reversals++;
+          dir = nd;
+        }
+      }
+      if (reversals >= 3 && travel > 260) { dragHist = []; triggerShake(); }
+    }
+  });
+  function endDrag() { dragging = false; }
+  fluidEl.addEventListener("pointerup", endDrag);
+  fluidEl.addEventListener("pointercancel", endDrag);
+  document.getElementById("infoBtn").addEventListener("click", function () {
+    playClick("Data01", 0.7);
+    showSheet("iBeer", INSTRUCTIONS);
+  });
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "m" || e.key === "M" || e.key === "Escape") {
+      if (screen === "menu") document.getElementById("menuOk").click();
+      else if (screen !== "welcome") openMenu(screen);
+      return;
+    }
+    if (screen !== "fluid") return;
+    var hold = performance.now() + 20000;
+    if (e.key === "ArrowLeft") { simRoll = -44; simPitch = 0; keyTiltUntil = hold; e.preventDefault(); }
+    else if (e.key === "ArrowRight") { simRoll = 44; simPitch = 0; keyTiltUntil = hold; e.preventDefault(); }
+    else if (e.key === "ArrowDown") { simPitch = 135; simRoll = 0; keyTiltUntil = hold; e.preventDefault(); }
+    else if (e.key === "ArrowUp") { simPitch = 0; simRoll = 0; keyTiltUntil = 0; e.preventDefault(); }
+    else if (e.key === "s" || e.key === "S" || e.key === "x" || e.key === "X") triggerShake();
+  });
+
+  /* Geometria nativa da faixa de espuma, sem distorcer: Foam/foam sao
+     512x128 no pacote (desenhadas 512 de largura, lados fora da tela
+     aparecem ao inclinar); Soda e 256x128, desenhada 448x224 na mesma
+     proporcao 2:1. anchor = onde a superficie do liquido encosta. */
+  var FOAM_GEO = {
+    Foam: { w: 512, h: 128, anchor: 104 },
+    foam: { w: 512, h: 128, anchor: 100 },
+    Soda: { w: 448, h: 224, anchor: 175 }
+  };
+  function headFresh(drink) {
+    var span = Math.max(1, drink.settled - drink.fresh);
+    return Math.max(0, Math.min(1, (drink.settled - foamPos) / span));
+  }
+  var tintCache = {};
+  function foamImage(drink, frame) {
+    var src = foamSrc(drink, frame);
+    var im = loadImg(src);
+    if (!drink.tint || !im.complete || !im.naturalWidth) return im;
+    var key = drinkId + ":" + Math.round(frame);
+    if (tintCache[key]) return tintCache[key];
+    var c = document.createElement("canvas");
+    c.width = im.naturalWidth; c.height = im.naturalHeight;
+    var g = c.getContext("2d");
+    g.drawImage(im, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.globalAlpha = drink.tint[1];
+    g.fillStyle = drink.tint[0];
+    g.fillRect(0, 0, c.width, c.height);
+    tintCache[key] = c;
+    var keys = Object.keys(tintCache);
+    while (keys.length > 6) delete tintCache[keys.shift()]; /* quadro HD tintado e grande: cache curto */
+    return c;
+  }
+
+  /* Geometria do copo cheio MAIOR: superficie cheia a 16,5% do topo
+     (antes 64px fixos = 9,2% na tela alta, cabeca cortada e pequena;
+     no original 320x480 a cabeca ocupava ~104px). Cabeca de espuma
+     em escala 1,38x do sprite, sem distorcer: visivel ~97px fresquinha
+     (14% da tela alta) contra 64px (9,2%) de antes. */
+  var TOP_FRAC = 0.165, FOAM_BASE = 1.38;
+  /* Volume conservado em QUALQUER angulo: o liquido e o meio-plano
+     atras da superficie (normal = projecao do "pra cima do mundo" na
+     tela). Girar nao enche nem esvazia; invertido, o liquido junta no
+     topo do aparelho e a espuma gira junto, como peca so. */
+  function liquidAreaFrac(d, phi) {
+    var nx = Math.sin(phi), ny = -Math.cos(phi);
+    var poly = [[-W / 2, -H / 2], [W / 2, -H / 2], [W / 2, H / 2], [-W / 2, H / 2]];
+    var out = [];
+    for (var i = 0; i < poly.length; i++) {
+      var cur = poly[i], prev = poly[(i + poly.length - 1) % poly.length];
+      var dc = cur[0] * nx + cur[1] * ny - d, dp = prev[0] * nx + prev[1] * ny - d;
+      if (dc <= 0) {
+        if (dp > 0) { var t0 = dp / (dp - dc); out.push([prev[0] + (cur[0] - prev[0]) * t0, prev[1] + (cur[1] - prev[1]) * t0]); }
+        out.push(cur);
+      } else if (dp <= 0) {
+        var t1 = dp / (dp - dc); out.push([prev[0] + (cur[0] - prev[0]) * t1, prev[1] + (cur[1] - prev[1]) * t1]);
+      }
+    }
+    var area = 0;
+    for (var j = 0; j < out.length; j++) {
+      var a = out[j], b = out[(j + 1) % out.length];
+      area += a[0] * b[1] - b[0] * a[1];
+    }
+    return Math.abs(area) / 2 / (W * H);
+  }
+  function surfGeom(lvl) {
+    var phi = surfAngle;
+    var fillFrac = Math.max(0, Math.min(1, lvl * (1 - TOP_FRAC)));
+    var diag = Math.hypot(W, H) / 2;
+    var lo = -diag, hi = diag;
+    for (var it = 0; it < 26; it++) {
+      var mid = (lo + hi) / 2;
+      if (liquidAreaFrac(mid, phi) < fillFrac) lo = mid; else hi = mid;
+    }
+    var d = (lo + hi) / 2;
+    var n = { x: Math.sin(phi), y: -Math.cos(phi) };  /* pra cima do mundo, na tela */
+    var u = { x: Math.cos(phi), y: Math.sin(phi) };   /* ao longo da superficie */
+    return { phi: phi, d: d, n: n, u: u, diag: diag,
+             S: { x: W / 2 + n.x * d, y: H / 2 + n.y * d } };
+  }
+  function waveAt(uu) {
+    return waveAmp * Math.sin(uu / W * 5.03 - wavePhase)
+      + waveAmp * 0.4 * Math.sin(uu / W * 11.6 + wavePhase * 1.6);
+  }
+
+  function drawResidue(drink, t) {
+    if (residue <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = 0.16 * residue;
+    var grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, drink.c1 || "#d8a028");
+    grad.addColorStop(1, drink.c2 || "#7a4a08");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    for (var i = 0; i < 16; i++) {
+      var x = (i * 47 + 18) % W, len = 120 + ((i * 97) % 300), wid = 7 + (i % 4) * 4;
+      var sg = ctx.createLinearGradient(0, H - len, 0, H);
+      sg.addColorStop(0, "rgba(255,240,200,0)");
+      sg.addColorStop(1, "rgba(255,240,200," + (0.16 * residue) + ")");
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(x, H - len / 2, wid / 2, len / 2, 0, 0, 6.29);
+      ctx.fill();
+    }
+    var haloImg = loadImg("assets/DirtyHalo.png");
+    if (haloImg.complete && haloImg.naturalWidth) {
+      ctx.globalAlpha = 0.12 * residue;
+      ctx.drawImage(haloImg, 26, H - 150, W - 52, 129);
+    }
+    var foam = foamImage(drink, 74);
+    if (foam && (foam.naturalWidth || foam.width)) {
+      /* faixa no tamanho nativo 512x128, sem achatar */
+      var geo = FOAM_GEO[drink.foam];
+      ctx.globalAlpha = 0.4 * residue;
+      ctx.drawImage(foam, W / 2 - geo.w * FOAM_BASE / 2, H - geo.h * FOAM_BASE + 44, geo.w * FOAM_BASE, geo.h * FOAM_BASE);
+    }
+    ctx.restore();
+  }
+
+  function drawOverflow(drink) {
+    if (!overflow.length) return;
+    ctx.save();
+    overflow.forEach(function (d) {
+      /* escorrido de espuma organico: torto, afunila, some pra baixo */
+      var col = drink.tint ? drink.tint[0] : "#ffffff";
+      var sway = Math.sin(d.seed * 7.3) * 7;
+      var g = ctx.createLinearGradient(0, 0, 0, d.len + 10);
+      g.addColorStop(0, col);
+      g.addColorStop(1, col);
+      ctx.globalAlpha = d.a * 0.3 * Math.min(1, d.len / 16);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(d.x - d.w / 2, -4);
+      ctx.quadraticCurveTo(d.x - d.w * 0.42 + sway * 0.4, d.len * 0.55, d.x - d.w * 0.2 + sway, d.len);
+      ctx.quadraticCurveTo(d.x + sway, d.len + d.w * 0.62, d.x + d.w * 0.2 + sway, d.len);
+      ctx.quadraticCurveTo(d.x + d.w * 0.42 + sway * 0.4, d.len * 0.55, d.x + d.w / 2, -4);
+      ctx.closePath();
+      ctx.fill();
+      /* bolhinhas na cabeca do escorrido */
+      ctx.globalAlpha = d.a * 0.75;
+      ctx.fillStyle = "#ffffff";
+      for (var i = 0; i < 4; i++) {
+        var bx = d.x + sway + Math.sin(d.seed * (i + 2) * 3.1) * d.w * 0.22;
+        var by = d.len - i * d.w * 0.55;
+        if (by < 2) continue;
+        ctx.beginPath();
+        ctx.arc(bx, by, Math.max(1.2, d.w * (0.2 - i * 0.03)), 0, 6.29);
+        ctx.fill();
+      }
+    });
+    ctx.restore();
+  }
+  function drawCondDrops() {
+    if (!condDrops.length) return;
+    ctx.save();
+    condDrops.forEach(function (d) {
+      var g = ctx.createRadialGradient(d.x - d.r * 0.35, d.y - d.r * 0.4, 0.5, d.x, d.y, d.r * 1.5);
+      g.addColorStop(0, "rgba(255,255,255,.95)");
+      g.addColorStop(0.45, "rgba(220,240,255,.38)");
+      g.addColorStop(1, "rgba(180,220,255,.05)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(d.x, d.y, d.r * 0.82, d.r * 1.18, 0, 0, 6.29);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+  function drawLace(drink) {
+    if (!lace.length) return;
+    var img = foamImage(drink, Math.min(80, drink.settled + 12));
+    if (!img || !(img.naturalWidth || img.width)) return;
+    var geo = FOAM_GEO[drink.foam];
+    var fw = geo.w * FOAM_BASE, fh = geo.h * FOAM_BASE;
+    var diagLace = Math.hypot(W, H);
+    ctx.save();
+    lace.forEach(function (ring) {
+      /* renda grudada no vidro: fica onde a superficie estava, na
+         orientacao daquele momento, mesmo virando o aparelho depois */
+      ctx.save();
+      ctx.translate(ring.x, ring.y);
+      ctx.rotate(ring.phi);
+      ctx.beginPath();
+      ctx.rect(-diagLace, -11, diagLace * 2, 23);
+      ctx.clip();
+      ctx.globalAlpha = ring.a;
+      for (var k = -1; k <= 1; k++) {
+        ctx.save();
+        ctx.translate(k * fw, 0);
+        if (k !== 0) ctx.scale(-1, 1);
+        ctx.drawImage(img, -fw / 2, -fh * 0.62, fw, fh);
+        ctx.restore();
+      }
+      for (var i = 0; i < 5; i++) {
+        var x = ((ring.seed * (i + 3) * 47) % W) - W / 2;
+        var len = 26 + ((ring.seed * (i + 7) * 31) % 54);
+        var sg = ctx.createLinearGradient(0, 0, 0, len);
+        sg.addColorStop(0, "rgba(255,248,230," + (ring.a * 0.8) + ")");
+        sg.addColorStop(1, "rgba(255,248,230,0)");
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = sg;
+        ctx.fillRect(x, 0, 2.4, len);
+      }
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+
+  function drawFluid(t, dt) {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, W, H);
+    var drink = DRINKS[drinkId];
+    if (settings.slimy) {
+      var slime = loadImg(level > 0.05 ? "assets/slimeReflect.jpg" : "assets/slime.jpg");
+      if (slime.complete && slime.naturalWidth) {
+        ctx.globalAlpha = level > 0.05 ? 0.32 : 0.9;
+        var drip = (t * 6) % 256;
+        for (var sx0 = 0; sx0 < W; sx0 += 256)
+          for (var sy0 = -256; sy0 < H; sy0 += 256)
+            ctx.drawImage(slime, sx0, sy0 + drip, 256, 256);
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (level <= 0.003) {
+      drawResidue(drink, t);
+      drawLace(drink);
+      drawOverflow(drink);
+      if (condAlpha > 0.01 && !drink.steam) {
+        ctx.globalAlpha = condAlpha;
+        ctx.drawImage(condCanvas, 0, 0, W, H);
+        ctx.globalAlpha = 1;
+      }
+      drawCondDrops();
+      return;
+    }
+    var G = surfGeom(level);
+    var diag = G.diag + 60;
+    /* filme onde a cerveja ja passou, do lado do ar da superficie */
+    if (maxLevel - level > 0.04 && mode === "beer") {
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.rotate(G.phi);
+      ctx.globalAlpha = Math.min(0.1, (maxLevel - level) * 0.16);
+      ctx.fillStyle = drink.c1 || "#d8a028";
+      ctx.fillRect(-diag, -diag, diag * 2, diag - G.d);
+      ctx.restore();
+    }
+    /* LIQUIDO: meio-plano atras da superficie, onda elastica na borda,
+       subindo 7px pra dentro da faixa de espuma (nunca abre fresta) */
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(G.phi);
+    ctx.beginPath();
+    ctx.moveTo(-diag, diag);
+    for (var uu = -diag; uu <= diag; uu += 6) ctx.lineTo(uu, -G.d + waveAt(uu) - 7);
+    ctx.lineTo(diag, diag);
+    ctx.closePath();
+    ctx.clip();
+    ctx.setTransform(baseScale, 0, 0, baseScale, 0, 0);
+    if (drink.tex) {
+      var tex = loadImg(drink.tex);
+      if (tex.complete && tex.naturalWidth) {
+        /* textura MAIOR: 432 de largura de design (1,35x, recorte
+           uniforme, bolha redonda e grande), espelhada pra baixo */
+        var tileW = 432, tileH = 648, row = 0;
+        for (var ty = H - tileH; ty > -tileH; ty -= tileH, row++) {
+          if (row % 2) {
+            ctx.save();
+            ctx.translate(0, ty + tileH); ctx.scale(1, -1);
+            ctx.drawImage(tex, (W - tileW) / 2, 0, tileW, tileH);
+            ctx.restore();
+          } else ctx.drawImage(tex, (W - tileW) / 2, ty, tileW, tileH);
+        }
+      }
+    } else {
+      var grad = ctx.createLinearGradient(
+        G.S.x + G.n.x * 40, G.S.y + G.n.y * 40,
+        G.S.x - G.n.x * H * 0.75, G.S.y - G.n.y * H * 0.75);
+      grad.addColorStop(0, drink.c1);
+      grad.addColorStop(1, drink.c2);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+      var ob = loadImg("assets/oldbubbles0001.jpg");
+      if (ob.complete && ob.naturalWidth) {
+        ctx.globalAlpha = drink.fizz ? 0.15 : 0.07;
+        ctx.globalCompositeOperation = "soft-light";
+        for (var bx = 0; bx < 2; bx++)
+          for (var by = 0; by * 256 < H; by++) {
+            ctx.save();
+            ctx.translate(bx * 256 + (bx ? 256 : 0), by * 256 + (by % 2 ? 256 : 0));
+            ctx.scale(bx ? -1 : 1, by % 2 ? -1 : 1);
+            ctx.drawImage(ob, 0, 0, 256, 256);
+            ctx.restore();
+          }
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = 1;
+      }
+    }
+    /* luz logo abaixo da espuma + profundidade + vidro cilindrico */
+    ctx.save();
+    ctx.translate(G.S.x, G.S.y);
+    ctx.rotate(G.phi);
+    var topLight = ctx.createLinearGradient(0, -20, 0, 170);
+    topLight.addColorStop(0, "rgba(255,252,235,.20)");
+    topLight.addColorStop(1, "rgba(255,252,235,0)");
+    ctx.fillStyle = topLight;
+    ctx.fillRect(-diag, -20, diag * 2, 190);
+    var depth = ctx.createLinearGradient(0, 0, 0, diag * 1.35);
+    depth.addColorStop(0, "rgba(0,0,0,0)");
+    depth.addColorStop(0.45, "rgba(0,0,0,0)");
+    depth.addColorStop(1, "rgba(0,0,0,.26)");
+    ctx.fillStyle = depth;
+    ctx.fillRect(-diag, 0, diag * 2, diag * 1.6);
+    ctx.restore();
+    var cyl = ctx.createLinearGradient(0, 0, W, 0);
+    cyl.addColorStop(0, "rgba(0,0,0,.34)");
+    cyl.addColorStop(0.14, "rgba(0,0,0,.05)");
+    cyl.addColorStop(0.38, "rgba(255,255,255,.10)");
+    cyl.addColorStop(0.62, "rgba(255,255,255,.02)");
+    cyl.addColorStop(0.88, "rgba(0,0,0,.08)");
+    cyl.addColorStop(1, "rgba(0,0,0,.36)");
+    ctx.fillStyle = cyl;
+    ctx.fillRect(0, 0, W, H);
+    if (drink.fizz && drink.bub) {
+      /* bolhas sobem na vertical do mundo (normal da superficie),
+         em qualquer angulo, e estouram nela */
+      var target = Math.min(150, Math.round(
+        (86 * drink.bub.rate * (0.5 + 0.5 * level) + headFresh(drink) * 42 * drink.bub.rate)
+        * (mode === "filling" ? 1.35 : 1)));
+      function placeBubble(b, anywhere) {
+        for (var tries = 0; tries < 8; tries++) {
+          var bu = (Math.random() - 0.5) * W * 1.15;
+          var bv = anywhere ? -G.d + 24 + Math.pow(Math.random(), 1.4) * (diag - 40)
+                            : -G.d + diag * (0.55 + Math.random() * 0.4);
+          var px = W / 2 + G.u.x * bu - G.n.x * bv;
+          var py = H / 2 + G.u.y * bu - G.n.y * bv;
+          if (px > 4 && px < W - 4 && py > 4 && py < H - 4) { b.x = px; b.y = py; return; }
+        }
+        b.x = W / 2 - G.n.x * (G.d - 60); b.y = H / 2 - G.n.y * (G.d - 60);
+      }
+      var spawnBudget = 4;
+      while (bubbles.length < target && spawnBudget-- > 0) {
+        var nb0 = spawnBubble(drink, true);
+        placeBubble(nb0, bubbles.length < target * 0.6);
+        bubbles.push(nb0);
+      }
+      var bubImg = loadImg("assets/bubble16.png");
+      for (var bi = bubbles.length - 1; bi >= 0; bi--) {
+        var b = bubbles[bi];
+        b.age = Math.min(1, (b.age || 0) + dt * 2.2);
+        b.v = Math.min(150 * drink.bub.speed, b.v + dt * 22 * drink.bub.speed);
+        var v = b.v * dt * (1 + foamBoost * 0.7);
+        var wob = Math.sin(t * 3.2 + b.w) * 22 * dt;
+        b.x += G.n.x * v + G.u.x * wob;
+        b.y += G.n.y * v + G.u.y * wob;
+        var airDist = (b.x - W / 2) * G.n.x + (b.y - H / 2) * G.n.y - G.d;
+        if (airDist > -b.r || b.x < -16 || b.x > W + 16 || b.y < -16 || b.y > H + 16) {
+          if (airDist > -b.r - 8 && b.x > 0 && b.x < W && b.y > 0 && b.y < H && pops.length < 42)
+            pops.push({ x: b.x - G.n.x * airDist, y: b.y - G.n.y * airDist, r: Math.max(1.6, b.r), a: 0.85, phi: G.phi });
+          if (bubbles.length > target) { bubbles.splice(bi, 1); continue; }
+          var nb = spawnBubble(drink, false);
+          b.r = nb.r; b.v = nb.v; b.a = nb.a; b.age = 0;
+          placeBubble(b, false);
+          continue;
+        }
+        if (bubImg.complete && bubImg.naturalWidth) {
+          ctx.globalAlpha = b.a * b.age;
+          ctx.drawImage(bubImg, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+          ctx.globalAlpha = 1;
+        }
+      }
+    } else if (bubbles.length) bubbles = [];
+    ctx.restore();
+    drawLace(drink);
+    if (pops.length) {
+      ctx.save();
+      pops.forEach(function (pp) {
+        ctx.save();
+        ctx.translate(pp.x, pp.y);
+        ctx.rotate(pp.phi || 0);
+        ctx.globalAlpha = Math.max(0, pp.a);
+        ctx.strokeStyle = "rgba(255,255,255,.9)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pp.r, pp.r * 0.45, 0, 0, 6.29);
+        ctx.stroke();
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+    /* ESPUMA = CAMADA UNICA RIGIDA (FoamLayerView/FoamSlide do original):
+       mesma translacao e rotacao da superficie em qualquer angulo,
+       inclusive invertido, deslize elastico ao longo dela, faixa
+       espelhada pros lados pra nunca aparecer a borda cortada girando.
+       Textura anda pela sequencia real em subquadro com crossfade. */
+    if (headForm > 0.02) {
+      var geo = FOAM_GEO[drink.foam];
+      var fw = geo.w * foamScale, fh = geo.h * foamScale, anchor = geo.anchor * foamScale;
+      var f0 = Math.max(15, Math.min(79, Math.floor(foamPos)));
+      var fFrac = Math.max(0, Math.min(1, foamPos - f0));
+      var imgA = foamImage(drink, f0), imgB = foamImage(drink, f0 + 1);
+      var baseAlpha = Math.min(1, headForm * 1.6);
+      ctx.save();
+      ctx.translate(G.S.x, G.S.y);
+      ctx.rotate(G.phi);
+      ctx.translate(foamSlide, 0);
+      var shG = ctx.createLinearGradient(0, 0, 0, 34);
+      shG.addColorStop(0, "rgba(0,0,0,.20)");
+      shG.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = shG;
+      ctx.fillRect(-diag, 2, diag * 2, 34);
+      for (var k = -1; k <= 1; k++) {
+        ctx.save();
+        ctx.translate(k * fw, 0);
+        if (k !== 0) ctx.scale(-1, 1);
+        if (imgA && (imgA.naturalWidth || imgA.width)) {
+          ctx.globalAlpha = baseAlpha * (1 - 0.55 * fFrac);
+          ctx.drawImage(imgA, -fw / 2, -anchor, fw, fh);
+        }
+        if (fFrac > 0.01 && imgB && (imgB.naturalWidth || imgB.width)) {
+          ctx.globalAlpha = baseAlpha * fFrac;
+          ctx.drawImage(imgB, -fw / 2, -anchor, fw, fh);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    if (drink.steam) {
+      var st = loadImg("assets/steam.png");
+      if (Math.random() < 0.5) {
+        var su = (Math.random() - 0.5) * (W - 72);
+        steamP.push({ x: G.S.x + G.u.x * su + G.n.x * 10, y: G.S.y + G.u.y * su + G.n.y * 10,
+                      r: 16 + Math.random() * 22, v: 30 + Math.random() * 34, a: 0, w: Math.random() * 6.28 });
+      }
+      steamP = steamP.filter(function (pp) { return pp.r < 110 && pp.x > -120 && pp.x < W + 120 && pp.y > -140 && pp.y < H + 60; });
+      steamP.forEach(function (pp) {
+        pp.x += G.n.x * pp.v * dt + Math.sin(t * 2.2 + pp.w) * 26 * dt;
+        pp.y += G.n.y * pp.v * dt;
+        pp.r += 15 * dt; pp.a += ((pp.r < 56 ? 0.55 : 0) - pp.a) * Math.min(1, dt * 1.4);
+        if (st.complete && st.naturalWidth) {
+          ctx.globalAlpha = Math.max(0, pp.a);
+          ctx.drawImage(st, pp.x - pp.r, pp.y - pp.r, pp.r * 2, pp.r * 2);
+          ctx.globalAlpha = 1;
+        }
+      });
+    }
+    drawOverflow(drink);
+    if (condAlpha > 0.01 && !drink.steam) {
+      ctx.globalAlpha = condAlpha;
+      ctx.drawImage(condCanvas, 0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+    drawCondDrops();
+  }
+
+  function simUp() {
+    var roll = simRoll * Math.PI / 180, pitch = simPitch * Math.PI / 180;
+    return {
+      x: -Math.sin(roll) * Math.cos(pitch),
+      y: Math.cos(roll) * Math.cos(pitch),
+      z: -Math.sin(pitch)
+    };
+  }
+
+  var lastT = performance.now();
+  function frame(nowMs) {
+    requestAnimationFrame(frame);
+    /* dt REAL em subpassos: fps baixo nao vira camera lenta nem salto.
+       Fisica integra a ate 90Hz, desenho uma vez por quadro. */
+    var dt = Math.min(0.12, Math.max(0, (nowMs - lastT) / 1000));
+    lastT = nowMs;
+    if (screen !== "fluid" || dt === 0) return;
+    var steps = Math.max(1, Math.ceil(dt / (1 / 90)));
+    for (var i = 0; i < steps; i++) stepFluid(dt / steps, nowMs, nowMs / 1000);
+    drawFluid(nowMs / 1000, dt);
+  }
+  function stepFluid(dt, nowMs, t) {
+    /* Fonte do vetor "pra cima": orientacao fundida primeiro (sinal sem
+       ambiguidade, sem ruido da mao), acelerometro depois, simulacao
+       por arrastar/tecla sem sensor. Tudo na moldura da tela. */
+    var target, sensorLive = false;
+    if (nowMs < keyTiltUntil) target = simUp();
+    else if (orientUp && nowMs - orientAt < 450) { target = toScreenFrame(orientUp); sensorLive = true; }
+    else if (motionUp && nowMs - motionAt < 450) { target = toScreenFrame(motionUp); sensorLive = true; }
+    else if (gyroLive || motionLive) target = upT;
+    else {
+      if (!dragging) {
+        simRoll += (0 - simRoll) * Math.min(1, dt * 4.5);
+        simPitch += (0 - simPitch) * Math.min(1, dt * 4.5);
+      }
+      target = simUp();
+    }
+    if (sensorLive) upT = target;
+    var k = 1 - Math.exp(-dt / 0.04);
+    upS.x += (target.x - upS.x) * k;
+    upS.y += (target.y - upS.y) * k;
+    upS.z += (target.z - upS.z) * k;
+    var um = Math.hypot(upS.x, upS.y, upS.z) || 1;
+    upS.x /= um; upS.y /= um; upS.z /= um;
+
+    /* Superficie presa ao horizonte em qualquer angulo: phi continuo
+       sem clamp (gira de lado, invertido, volta). Perto da horizontal
+       pra boca a projecao some: segura o phi em vez de girar no ruido,
+       e quando passa de 90 a espuma desliza elastica pro outro lado
+       (FoamSlide) em vez de pular. */
+    var projMag = Math.hypot(upS.x, upS.y);
+    var phiTarget = surfAngle, projFactor = Math.max(0, Math.min(1, projMag / 0.55));
+    if (projMag > 0.2) phiTarget = surfAngle + wrapRad(Math.atan2(upS.x, upS.y) - surfAngle);
+    var surfAccel = (phiTarget - surfAngle) * (10 + 24 * projFactor) - surfVel * (6.5 + 3.2 * projFactor);
+    surfVel = Math.max(-3.4, Math.min(3.4, surfVel + surfAccel * dt));
+    surfAngle += surfVel * dt;
+    /* deslize elastico da camada de espuma ao longo da superficie */
+    var slideTarget = Math.max(-30, Math.min(30, -surfVel * 17));
+    foamSlideVel += ((slideTarget - foamSlide) * 55 - foamSlideVel * 11) * dt;
+    foamSlide += foamSlideVel * dt;
+    foamBoost = Math.max(0, foamBoost - dt * 0.09);
+    surfAccelS += (surfAccel - surfAccelS) * (1 - Math.exp(-dt / 0.12));
+    waveVel += (surfAccelS * 1.15 - waveAmp * 38 - waveVel * 3.4) * dt;
+    if (mode === "filling") waveVel += Math.sin(t * 7.3) * dt * 14;
+    waveAmp = Math.max(-3.4, Math.min(3.4, waveAmp + waveVel * dt));
+    wavePhase += dt * (4.6 + Math.abs(waveAmp) * 0.5);
+    /* cabeca (Head/FoamCount): anda pela sequencia em velocidade
+       limitada; HeadZoom: escala maior de base, cresce no shake e
+       ao encher, ancorada na superficie */
+    var drinkNow = DRINKS[drinkId];
+    var foamTarget = drinkNow.settled, foamTau = 16;
+    if (mode === "filling") { foamTarget = drinkNow.fresh; foamTau = 0.9; }
+    else if (foamBoost > 0.12) { foamTarget = drinkNow.fresh; foamTau = 0.45; }
+    else if (drainFlowS > 0.01) { foamTarget = Math.min(80, drinkNow.settled + 10); foamTau = 5; }
+    foamPos += (foamTarget - foamPos) * (1 - Math.exp(-dt / foamTau));
+    foamPos = Math.max(15, Math.min(80, foamPos));
+    var foamScaleTarget = FOAM_BASE * (1 + Math.min(0.18, foamBoost * 0.12))
+      * (mode === "filling" ? 0.84 + 0.16 * headForm : 1);
+    foamScale += (foamScaleTarget - foamScale) * (1 - Math.exp(-dt / 0.28));
+    pops = pops.filter(function (pp) { pp.r += dt * 15; pp.a -= dt * 2.4; return pp.a > 0; });
+    lace.forEach(function (r) { r.a += ((r.aT || 0.3) - r.a) * Math.min(1, dt * 1.6); });
+    overflow = overflow.filter(function (d) {
+      if (d.len < d.max) d.len = Math.min(d.max, d.len + d.v * dt);
+      else { d.hold -= dt; if (d.hold < 0) d.a -= dt * 0.55; }
+      return d.a > 0.02;
+    });
+    var nX = Math.sin(surfAngle), nY = -Math.cos(surfAngle);
+    if (!drinkNow.steam && condAlpha > 0.55 && condDrops.length < 10
+        && Math.random() < dt * 0.45) {
+      condDrops.push({ x: 12 + Math.random() * (W - 24), y: Math.random() * H * 0.45,
+                       r: 2 + Math.random() * 2.4, v: 3 + Math.random() * 6, w: Math.random() * 6.28 });
+    }
+    condDrops = condDrops.filter(function (d) {
+      d.v = Math.min(58, d.v + dt * 30);
+      var wob = Math.sin(t * 2 + d.w) * 16 * dt;
+      d.x += -nX * d.v * dt + Math.cos(surfAngle) * wob;
+      d.y += -nY * d.v * dt + Math.sin(surfAngle) * wob;
+      wipeCondensation(d.x, d.y, d.r * 1.15);
+      condCtx.save();
+      condCtx.beginPath();
+      condCtx.arc(d.x, d.y - d.r * 3, d.r * 1.6, 0, 6.29);
+      condCtx.clip();
+      paintCondensation(0.045);
+      condCtx.restore();
+      return d.x > -10 && d.x < W + 10 && d.y > -10 && d.y < H + 10;
+    });
+    if (shakeCount && mode !== "cracked" && nowMs - lastShakeAt > 12000) shakeCount = 0;
+
+    /* GIRO PRA TOMAR (PourFlip/adjustpour do original): pitch continuo
+       0 -> 90 -> 180 sem zona morta nem inversao no meio. Neutro
+       (calibratedAngle) so aprende em pe e com copo cheio, limitado a
+       +-12: calibrar inclinado era o que matava o dreno. */
+    var pitchRaw = Math.atan2(-upS.z, upS.y) * 180 / Math.PI;
+    if (pitchRawPrev === null) pitchCont = pitchRaw;
+    else pitchCont += wrapDeg(pitchRaw - pitchRawPrev);
+    pitchRawPrev = pitchRaw;
+    pitchSmooth += (pitchCont - pitchSmooth) * (1 - Math.exp(-dt / 0.05));
+    if (pitch0Cont === null) {
+      var w0 = wrapDeg(pitchSmooth);
+      pitch0Cont = pitchSmooth - w0 * Math.exp(-Math.pow(w0 / 28, 2));
+    }
+    else if (level > 0.85 && Math.abs(wrapDeg(pitchSmooth)) < 10 && projMag > 0.9 && drainFlowS < 0.01)
+      pitch0Cont += wrapDeg(pitchSmooth - pitch0Cont) * (1 - Math.exp(-dt / 0.9));
+    drainAngle = pitchSmooth - pitch0Cont;
+    while (drainAngle > 210) drainAngle -= 360;
+    while (drainAngle <= -150) drainAngle += 360;
+    var excess = drainAngle - 14;
+    var physicalPitch = wrapDeg(pitchSmooth);
+    var flowTarget = 0;
+    if (excess > 0 && level > 0 && (mode === "beer" || mode === "filling") && (physicalPitch > 10 || drainAngle > 95)) {
+      flowTarget = Math.min(0.5, 0.045 + (excess / 55) * 0.42);
+      if (level < 0.12) flowTarget *= 0.55 + level * 3.5;
+    }
+    drainFlowS += (flowTarget - drainFlowS) * (1 - Math.exp(-dt / (flowTarget > drainFlowS ? 0.14 : 0.07)));
+    if (drainFlowS < 0.0004 && flowTarget === 0) drainFlowS = 0;
+    var draining = drainFlowS > 0.001 && level > 0 && (mode === "beer" || (mode === "filling" && level > 0.25));
+    if (!drinkNow.steam && (mode === "filling" || mode === "beer"))
+      condAlpha = Math.min(0.55, condAlpha + dt * 0.13);
+
+    if (mode === "filling") {
+      level += dt * (0.42 - 0.2 * level);
+      if (draining) level -= drainFlowS * dt;
+      headForm = Math.max(0, Math.min(1, level * 1.9));
+      if (level >= 1) {
+        level = 1;
+        mode = "beer";
+        headForm = 1;
+        maxLevel = 1; lastLaceLevel = 1;
+        fillDoneAt = nowMs;
+        spawnOverflow(3 + ((Math.random() * 3) | 0));
+        if (drinkNow.fizz) startBubbles();
+      }
+    } else if (mode === "beer") {
+      maxLevel = Math.max(maxLevel, level);
+      if (level < lastLaceLevel - 0.14 && level > 0.03) {
+        lastLaceLevel = level;
+        var G0 = surfGeom(level);
+        lace.push({ x: G0.S.x, y: G0.S.y, phi: surfAngle, a: 0,
+                    aT: drinkNow.fizz ? 0.055 : 0.075, seed: 3 + lace.length * 7 });
+        if (lace.length > 14) lace.shift();
+      }
+      if (draining) level -= drainFlowS * dt;
+    } else if (mode === "empty") {
+      emptyT += dt;
+      condAlpha = Math.max(0.25, condAlpha - dt * 0.03);
+    }
+    if (draining && level <= 0.004 && (mode === "beer" || mode === "filling")) {
+      level = 0;
+      stopBubbles();
+      mode = "ending";
+      var wait = settings.soundVoice ? endNoise() : 400;
+      setTimeout(finishEmpty, wait);
+    } else if (draining) {
+      setDrainSound(Math.min(1, drainFlowS / 0.26), drinkNow);
+      if (loopGain && actx) loopGain.gain.setTargetAtTime(0.75, actx.currentTime, 0.1);
+    } else {
+      setDrainSound(0, drinkNow);
+      if (loopGain && actx && mode === "beer") {
+        var bc = drinkNow.bub;
+        loopGain.gain.setTargetAtTime((bc ? 0.3 + bc.rate * 0.16 : 0.45) * (0.75 + headFresh(drinkNow) * 0.45), actx.currentTime, 0.15);
+      }
+    }
+  }
+  requestAnimationFrame(frame);
+
+  window.__ibeerState = function () {
+    var G = surfGeom(Math.max(0.001, level));
+    return { screen: screen, mode: mode, level: level,
+      phiDeg: surfAngle * 180 / Math.PI, foamSlide: foamSlide,
+      foamPos: foamPos, foamScale: foamScale, waveAmp: waveAmp,
+      drainFlow: drainFlowS, pitch: pitchSmooth, drainAngle: drainAngle,
+      surfCenterY: G.S.y, surfCenterX: G.S.x, H: H,
+      headPx: (FOAM_GEO[DRINKS[drinkId].foam].anchor - 24) * foamScale,
+      gyroLive: gyroLive, motionLive: motionLive, accelSign: accelSign,
+      screenAngle: screenAngleDeg(), up: { x: upS.x, y: upS.y, z: upS.z } };
+  };
+  preloadFoamSet(DRINKS[drinkId].foam);
+  show("welcome");
+  placeHalo(drinkId);
+})();
+</script>
+<script>
+/* Service worker versionado (ibeer-v2 em sw.js): bump a cada publicacao.
+   MP3 passa direto (bypass no sw.js); audio real desbloqueado no
+   primeiro toque, sem unlock mudo; permissao de movimento pedida
+   uma vez por abertura no OK da Welcome (askMotion no app). */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
