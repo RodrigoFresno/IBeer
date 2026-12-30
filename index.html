@@ -33,10 +33,10 @@
      A altura de design (H no JS) acompanha a tela real: numa tela mais
      baixa entra menos madeira, nunca arte encolhida com faixa dos lados. */
   #stage {
-    position: relative; margin: 0 auto; height: 100dvh; height: 100lvh; background: #160702; overflow: hidden;
+    position: relative; margin: 0 auto; height: calc(100dvh + env(safe-area-inset-top, 0px)); height: calc(100lvh + env(safe-area-inset-top, 0px)); background: #160702; overflow: hidden;
     width: min(100vw, calc(100dvh * 320 / 480), 560px);
   }
-  #content { position: absolute; left: 50%; bottom: 0; width: 320px; height: 693px; transform-origin: bottom center; }
+  #content { position: absolute; left: 50%; bottom: env(safe-area-inset-top, 0px); width: 320px; height: 693px; transform-origin: bottom center; }
   .screen { position: absolute; inset: 0; display: none; background: #160702; overflow: hidden; }
   /* bloco da arte original 320x480 centrado; areas de toque vivem nele,
      nas coordenadas originais, e acompanham a arte em qualquer altura */
