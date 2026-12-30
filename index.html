@@ -1118,12 +1118,12 @@
     if (screen !== "fluid" || (mode !== "beer" && mode !== "filling")) return;
     lastShakeAt = now;
     shakeCount++;
-    foamBoost = Math.min(1.5, foamBoost + 0.9);
+    foamBoost = Math.min(2.4, foamBoost + 1.5);
     /* cabeca engrossa andando pela sequencia (ver frame), sem salto */
-    waveVel += (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 8);
+    waveVel += (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 14);
     surfVel += (upS.x >= 0 ? -1 : 1) * (0.12 + Math.random() * 0.12);
     condAlpha = Math.min(1, condAlpha + 0.35);
-    if (level > 0.82) spawnOverflow(4 + ((Math.random() * 4) | 0));
+    if (level > 0.72) spawnOverflow(8 + ((Math.random() * 8) | 0));
     bubbles.forEach(function (bb) { bb.y -= 30 + Math.random() * 90; });
     play("shakeFizz", 1);
     if (shakeCount >= 3) {
@@ -1531,9 +1531,9 @@
     if (drink.fizz && drink.bub) {
       /* bolhas sobem na vertical do mundo (normal da superficie),
          em qualquer angulo, e estouram nela */
-      var target = Math.min(150, Math.round(
+      var target = Math.min(270, Math.round(
         (86 * drink.bub.rate * (0.5 + 0.5 * level) + headFresh(drink) * 42 * drink.bub.rate)
-        * (mode === "filling" ? 1.35 : 1)));
+        * (mode === "filling" ? 1.35 : 1) + foamBoost * 85));
       function placeBubble(b, anywhere) {
         for (var tries = 0; tries < 8; tries++) {
           var bu = (Math.random() - 0.5) * W * 1.15;
@@ -1545,7 +1545,7 @@
         }
         b.x = W / 2 - G.n.x * (G.d - 60); b.y = H / 2 - G.n.y * (G.d - 60);
       }
-      var spawnBudget = 4;
+      var spawnBudget = foamBoost > 0.2 ? 16 : 4;
       while (bubbles.length < target && spawnBudget-- > 0) {
         var nb0 = spawnBubble(drink, true);
         placeBubble(nb0, bubbles.length < target * 0.6);
@@ -1556,7 +1556,7 @@
         var b = bubbles[bi];
         b.age = Math.min(1, (b.age || 0) + dt * 2.2);
         b.v = Math.min(150 * drink.bub.speed, b.v + dt * 22 * drink.bub.speed);
-        var v = b.v * dt * (1 + foamBoost * 0.7);
+        var v = b.v * dt * (1 + foamBoost * 1.5);
         var wob = Math.sin(t * 3.2 + b.w) * 22 * dt;
         b.x += G.n.x * v + G.u.x * wob;
         b.y += G.n.y * v + G.u.y * wob;
@@ -1720,7 +1720,7 @@
     var slideTarget = Math.max(-30, Math.min(30, -surfVel * 17));
     foamSlideVel += ((slideTarget - foamSlide) * 55 - foamSlideVel * 11) * dt;
     foamSlide += foamSlideVel * dt;
-    foamBoost = Math.max(0, foamBoost - dt * 0.09);
+    foamBoost = Math.max(0, foamBoost - dt * 0.055);
     surfAccelS += (surfAccel - surfAccelS) * (1 - Math.exp(-dt / 0.12));
     waveVel += (surfAccelS * 1.15 - waveAmp * 38 - waveVel * 3.4) * dt;
     if (mode === "filling") waveVel += Math.sin(t * 7.3) * dt * 14;
@@ -1736,7 +1736,7 @@
     else if (drainFlowS > 0.01) { foamTarget = Math.min(80, drinkNow.settled + 10); foamTau = 5; }
     foamPos += (foamTarget - foamPos) * (1 - Math.exp(-dt / foamTau));
     foamPos = Math.max(15, Math.min(80, foamPos));
-    var foamScaleTarget = FOAM_BASE * (1 + Math.min(0.18, foamBoost * 0.12))
+    var foamScaleTarget = FOAM_BASE * (1 + Math.min(0.42, foamBoost * 0.2))
       * (mode === "filling" ? 0.84 + 0.16 * headForm : 1);
     foamScale += (foamScaleTarget - foamScale) * (1 - Math.exp(-dt / 0.28));
     pops = pops.filter(function (pp) { pp.r += dt * 15; pp.a -= dt * 2.4; return pp.a > 0; });
